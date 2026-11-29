@@ -36,11 +36,16 @@ completed local results retry acknowledgment without regenerating the project.
 The desktop must be on and the scheduled task must be able to run. Orders remain
 queued on the server while it is offline. There is no Discord dependency.
 
-Installed scheduled tasks: `Carls3D-OrderPrintPackages` on Carls-Desktop;
-`Carls3D Web` and `Carls3D Email Retry` on HP-PRODESK. They use the existing
-`carl1` interactive Windows identity: machines must be on and that account
-signed in (locking the screen is fine). They survive SSH disconnects and
-restart at login; this does not turn either machine into a boot-time service.
+`Carls3D-OrderPrintPackages` runs on Carls-Desktop while `carl1` is signed in.
+Locking the screen is fine.
+
+On HP-PRODESK, run `deployment/enable-web-recovery.ps1` to configure the existing
+server tasks. `Carls3D Web` starts at boot. Both server tasks run under their
+existing account even when nobody is signed in. Every minute, `Carls3D Email Retry`
+requests a web task start before its normal email action. Task Scheduler keeps
+the running instance if the site is already up. For maintenance, disable the
+retry task before stopping the web task and re-enable it after the site is healthy.
+The release script already follows this sequence.
 
 The 2026-11-06 production rollback is
 `C:\3dproxy\carls3d-deploy-backups\order-workflow-20261106-171711\rollback.ps1`.
