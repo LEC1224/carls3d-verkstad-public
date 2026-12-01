@@ -22,7 +22,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => {});
   fileList.mockReturnValue([{ filepath: "test.stl", originalFilename: "part.stl" }]);
-  estimate.mockReturnValue({ source: "pseudo", grams: 10, volumeMm3: 1000, dimensionsMm: [10, 10, 10] });
+  estimate.mockReturnValue({ source: "pseudo", grams: 10, filamentGrams: 10, volumeMm3: 1000, dimensionsMm: [10, 10, 10] });
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
@@ -60,10 +60,24 @@ test("pickup quotes retain the existing price breakdown and clean temporary file
 test.each([Infinity, 8_370_000_000])("unpersistable model pricing %p returns a client error instead of a successful invalid quote", async (grams) => {
   const cleanup = jest.fn(async () => {});
   parse.mockResolvedValue({ fields: { itemsMeta: ['[{"copies":1,"material":"PLA","color":"white"}]'] }, files: {}, cleanup });
-  estimate.mockReturnValue({ source: "volume", grams, volumeMm3: 27_000_000_000_000, dimensionsMm: [30000, 30000, 30000] });
+  estimate.mockReturnValue({ source: "volume", grams, filamentGrams: grams, volumeMm3: 27_000_000_000_000, dimensionsMm: [30000, 30000, 30000] });
   const res = response();
   await handler({ method: "POST" } as any, res as any);
   expect(res.status).toHaveBeenCalledWith(400);
   expect(res.json.mock.calls[0][0].error).toMatch(Number.isFinite(grams) ? /20 kg/ : /giltigt pris/);
   expect(cleanup).toHaveBeenCalledTimes(1);
+});
+
+test("the minimum billable mass does not make tiny prints exceed the international weight limit", async () => {
+  const cleanup = jest.fn(async () => {});
+  parse.mockResolvedValue({ fields: { country: "DK", itemsMeta: ['[{"copies":500,"material":"PLA","color":"white"}]'] }, files: {}, cleanup });
+  estimate.mockReturnValue({ grams: 6, filamentGrams: 0.5, dimensionsMm: [8, 8, 8] });
+  const res = response();
+  await handler({ method: "POST" } as any, res as any);
+  expect(res.status).toHaveBeenCalledWith(200);
+  const { breakdown } = res.json.mock.calls[0][0];
+  expect(breakdown.packedGrams).toBe(250 + breakdown.packagingGrams);
+  expect(breakdown.grams).toBe(250);
+  expect(breakdown.items[0].billableGramsEach).toBe(6);
+  expect(breakdown.materialCost).toBe(1500);
 });

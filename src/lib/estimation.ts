@@ -11,6 +11,7 @@ type MeshData = { triangles: Triangle[]; triangleCount: number; bounds: Bounds; 
 export type VolumeResult = {
   volumeMm3: number;
   grams: number;
+  filamentGrams: number;
   source: "pseudo" | "volume";
   fallbackReason?: string;
   layerCount?: number;
@@ -375,11 +376,13 @@ function estimateVolumeFallback(mesh: MeshData, material: string, fallbackReason
   const mat = (material || "PLA").toUpperCase();
   const density = DENSITY_G_CM3[mat] ?? DENSITY_G_CM3.PLA;
   const gramsSolid = (mesh.volumeMm3 / 1000.0) * density;
-  const grams = Math.max(gramsSolid * DEFAULT_FILL_FACTOR, MIN_GRAMS_PER_FILE);
+  const filamentGrams = gramsSolid * DEFAULT_FILL_FACTOR;
+  const grams = Math.max(filamentGrams, MIN_GRAMS_PER_FILE);
 
   return {
     volumeMm3: mesh.volumeMm3,
     grams,
+    filamentGrams: filamentGrams > 0 ? filamentGrams : grams,
     source: "volume",
     fallbackReason,
     infillDensity: DEFAULT_FILL_FACTOR,
@@ -444,11 +447,13 @@ function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | n
   solidVolumeMm3 *= DEFAULT_SOLID_FACTOR;
   const pseudoVolumeMm3 = shellVolumeMm3 + solidVolumeMm3 + infillVolumeMm3;
   const density = DENSITY_G_CM3[(material || "PLA").toUpperCase()] ?? DENSITY_G_CM3.PLA;
-  const grams = Math.max((pseudoVolumeMm3 / 1000.0) * density, MIN_GRAMS_PER_FILE);
+  const filamentGrams = (pseudoVolumeMm3 / 1000.0) * density;
+  const grams = Math.max(filamentGrams, MIN_GRAMS_PER_FILE);
 
   return {
     volumeMm3: mesh.volumeMm3,
     grams,
+    filamentGrams: filamentGrams > 0 ? filamentGrams : grams,
     source: "pseudo",
     layerCount,
     layerHeight: DEFAULT_LAYER_HEIGHT_MM,

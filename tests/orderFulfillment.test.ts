@@ -1,7 +1,7 @@
 jest.mock("../src/lib/prisma", () => ({ prisma: { inventory: { findMany: jest.fn(async () => []) } } }));
 jest.mock("../src/lib/uploads");
 jest.mock("../src/lib/persistOrder");
-jest.mock("../src/lib/estimation", () => ({ estimateFromFile: jest.fn(() => ({ grams: 10, source: "pseudo", volumeMm3: 1000, dimensionsMm: [10, 10, 10] })) }));
+jest.mock("../src/lib/estimation", () => ({ estimateFromFile: jest.fn(() => ({ grams: 10, filamentGrams: 10, source: "pseudo", volumeMm3: 1000, dimensionsMm: [10, 10, 10] })) }));
 jest.mock("../src/lib/imageValidation", () => ({ validateImageUpload: jest.fn() }));
 jest.mock("../src/lib/priceCalculationLog", () => ({ logPriceCalculation: jest.fn() }));
 jest.mock("../src/lib/orderWorkflow", () => ({ fulfillOrder: jest.fn(async () => {}) }));

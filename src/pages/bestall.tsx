@@ -17,7 +17,7 @@ type Breakdown = {
   shipping: number; service: string; packedGrams: number; total: number; totalBeforeDiscount?: number;
   coupon?: { code: string; discount: number };
   items: Array<{ index: number; name: string; material: string; color: string; copies: number;
-    gramsEach: number; perGram: number; materialCost: number }>;
+    gramsEach: number; billableGramsEach: number; perGram: number; materialCost: number }>;
 };
 type CartItem = { id: string; file: File; material: string; color: string; copies: string; purpose: "general" | "functional"; availColors: ColorOption[] };
 type Confirmation = { orderNumber: string; email: string; deliveryMethod: DeliveryMethod; breakdown: Breakdown };
@@ -419,7 +419,7 @@ export default function OrderPage() {
                       {breakdown.items.map((item) => <li key={item.index} className="border-b py-2 last:border-0">
                         <p className="break-all font-medium">{item.name}</p>
                         <p className="mt-1 text-gray-600">{item.material} / {items[item.index]?.availColors.find((color) => color.value === item.color)?.label || item.color} × {item.copies}</p>
-                        <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-gray-600"><span>{item.gramsEach} g per kopia · {money(item.perGram)}/g</span><span>{money(item.materialCost)}</span></div>
+                        <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-gray-600"><span>Debiterad vikt {item.billableGramsEach} g/st · {money(item.perGram)}/g</span><span>{money(item.materialCost)}</span></div>
                       </li>)}
                     </ul>
                     <dl className="mt-4 space-y-2">

@@ -13,13 +13,14 @@ export type CartEntry = ParcelItem & {
   name: string;
   material: string;
   color: string;
+  billableGramsEach?: number;
 };
 
 export function priceCartBreakdown(entries: CartEntry[], uniqueFileCount: number, delivery = quoteDelivery(entries, "shipping", "SE")) {
   let materialCost = 0;
   const items: Array<{
     index: number; name: string; material: string; color: string; copies: number;
-    gramsEach: number; gramsTotal: number; perGram: number; materialCost: number;
+    gramsEach: number; billableGramsEach: number; gramsTotal: number; perGram: number; materialCost: number;
   }> = [];
 
   let totalGrams = 0;
@@ -27,8 +28,9 @@ export function priceCartBreakdown(entries: CartEntry[], uniqueFileCount: number
   for (const it of entries) {
     const mat = (it.material || "PLA").toUpperCase();
     const perGram = MATERIAL_COST_PER_GRAM[mat] ?? MATERIAL_COST_PER_GRAM["PLA"];
-    const gramsTotal = Math.round(it.gramsEach * it.copies);
-    const cost = Math.round(it.gramsEach * perGram) * it.copies;
+    const billableGrams = it.billableGramsEach ?? it.gramsEach;
+    const gramsTotal = it.gramsEach * it.copies;
+    const cost = Math.round(billableGrams * perGram) * it.copies;
 
     totalGrams += gramsTotal;
     materialCost += cost;
@@ -40,7 +42,8 @@ export function priceCartBreakdown(entries: CartEntry[], uniqueFileCount: number
       color: it.color,
       copies: it.copies,
       gramsEach: Math.round(it.gramsEach),
-      gramsTotal,
+      billableGramsEach: Math.round(billableGrams),
+      gramsTotal: Math.round(gramsTotal),
       perGram,
       materialCost: cost,
     });
@@ -53,7 +56,7 @@ export function priceCartBreakdown(entries: CartEntry[], uniqueFileCount: number
   const total = baseFee + materialCost + fileFee + shipping;
 
   return {
-    grams: totalGrams,
+    grams: Math.ceil(totalGrams),
     packagingGrams,
     packedGrams,
     service,

@@ -38,7 +38,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!/\.(stl|obj)$/i.test(name)) throw new RequestError(`Endast STL/OBJ: ${name}`);
       const item = meta[index];
       const estimate = estimateFromFile(file.filepath, item.material);
-      return { index, name, ...item, gramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
+      return { index, name, ...item, gramsEach: estimate.filamentGrams, billableGramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
     });
     const delivery = quoteDelivery(entries, deliveryMethod, country, singleField(fields.postalCode, "postnummer"));
     const breakdown = applyStandardCoupon(priceCartBreakdown(entries, upFiles.length, delivery), coupon);

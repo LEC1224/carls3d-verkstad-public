@@ -55,7 +55,7 @@ Start from `.env.example`; do not commit `.env.local` or real credentials.
 | `DISCORD_WEBHOOK` | Optional Discord webhook; leave empty for local verification |
 | `START_FEE` | Standard-order start fee; default `50` kr |
 | `FILL_FACTOR` | Fill factor for the volume-based fallback estimate; default `0.25` |
-| `MIN_GRAMS_PER_FILE` | Minimum estimated weight per file; default `5` g |
+| `MIN_GRAMS_PER_FILE` | Minimum billable weight per copy (default `5` g). Shipping and seller costs use the physical filament estimate. A model with no measurable volume falls back to this minimum. |
 
 The `QUOTE_*` settings in `src/lib/estimation.ts` control the detailed estimator. The table lists code defaults, not a production site's configured overrides. Preserve existing business pricing when changing or deploying configuration.
 

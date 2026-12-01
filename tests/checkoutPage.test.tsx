@@ -16,7 +16,7 @@ jest.mock("../src/components/ModelPreview", () => ({
 const colors = [{ value: "white", label: "Vit", hex: "#ffffff" }];
 const breakdown = {
   packagingGrams: 50, packedGrams: 150, service: "PostNord Home Small Prio", materialCost: 50, fileFee: 0, baseFee: 50, shipping: 60, total: 160,
-  items: [{ index: 0, name: "modell.stl", material: "PLA", color: "white", copies: 1, gramsEach: 100, perGram: 0.5, materialCost: 50 }],
+  items: [{ index: 0, name: "modell.stl", material: "PLA", color: "white", copies: 1, gramsEach: 100, billableGramsEach: 100, perGram: 0.5, materialCost: 50 }],
 };
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
 function deferred<T>() {
