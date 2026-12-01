@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OrderPage from "../src/pages/bestall";
+import { ALL_COLORS } from "../src/lib/colors";
 
 jest.mock("../src/components/Layout", () => ({
   __esModule: true,
@@ -25,6 +26,9 @@ function deferred<T>() {
   return { promise, resolve };
 }
 let fetchMock: jest.Mock;
+
+// jsdom does not implement scrolling when a listbox focuses an option.
+beforeAll(() => { HTMLElement.prototype.scrollIntoView = jest.fn(); });
 
 beforeEach(() => {
   fetchMock = jest.fn(async (url: string) => {
@@ -235,8 +239,6 @@ test("opens only one model preview at a time and removes it with its cart item",
 });
 
 test("refreshes expired inventory without losing files and requires a replacement color", async () => {
-  // jsdom has no layout or scrolling for the listbox's focused option.
-  HTMLElement.prototype.scrollIntoView = jest.fn();
   const user = userEvent.setup();
   render(<OrderPage />);
   await addModel(user);
@@ -259,6 +261,23 @@ test("refreshes expired inventory without losing files and requires a replacemen
   expect(screen.queryByRole("option", { name: "Vit" })).not.toBeInTheDocument();
   await user.keyboard("{Enter}");
   await quote(user);
+});
+
+test("keeps the palette at the user's scroll position while the first color retains focus", async () => {
+  const user = userEvent.setup();
+  fetchMock.mockResolvedValue(response(ALL_COLORS));
+  render(<OrderPage />);
+  await addModel(user);
+  screen.getByLabelText("Färg").focus();
+  await user.keyboard("{Enter}");
+  const firstColor = screen.getByRole("option", { name: "Vit" });
+  await waitFor(() => expect(firstColor).toHaveFocus());
+  const viewport = firstColor.parentElement!;
+  Object.defineProperties(viewport, { clientHeight: { value: 300 }, scrollHeight: { value: 900 } });
+  firstColor.scrollIntoView = () => { viewport.scrollTop = 0; };
+  viewport.scrollTop = 200;
+  fireEvent.scroll(viewport);
+  expect(viewport.scrollTop).toBe(200);
 });
 
 test("recovers the file picker after an availability deadline and allows a retry", async () => {

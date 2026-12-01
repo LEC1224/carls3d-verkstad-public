@@ -22,6 +22,9 @@
   .model-label { @apply block text-xs font-medium leading-4 text-slate-600; }
   .model-control { @apply h-9 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-0 text-sm disabled:bg-gray-50; }
 
+  .filament-options[data-radix-select-viewport] { scrollbar-width: thin; }
+  .filament-options[data-radix-select-viewport]::-webkit-scrollbar { display: block; width: .5rem; }
+
   @container (min-width: 32rem) {
     .model-row {
       grid-template-columns: 5rem minmax(0, 1fr) auto;

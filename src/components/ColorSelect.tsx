@@ -1,6 +1,6 @@
 import { useId } from "react";
 import * as Select from "@radix-ui/react-select";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "@radix-ui/react-icons";
+import { CheckIcon, ChevronDownIcon } from "@radix-ui/react-icons";
 import type { ColorOption } from "../lib/colors";
 import { ALL_COLORS } from "../lib/colors";
 
@@ -32,8 +32,7 @@ export default function ColorSelect({ id, value, onChange, label = "Färg", opti
         <Select.Portal>
           <Select.Content position="popper" align="start" sideOffset={4} collisionPadding={8}
             className="z-50 flex min-w-[max(11rem,var(--radix-select-trigger-width))] max-h-[min(20rem,var(--radix-select-content-available-height))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-            <Select.ScrollUpButton className="flex justify-center text-slate-500"><ChevronUpIcon /></Select.ScrollUpButton>
-            <Select.Viewport>
+            <Select.Viewport className="filament-options min-h-0 touch-pan-y overscroll-contain">
               {colors.map(color => <Select.Item key={color.value} value={color.value} textValue={color.label}
                 className="flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-slate-800 outline-none data-[highlighted]:bg-emerald-50">
                 <Swatch hex={color.hex} />
@@ -41,7 +40,6 @@ export default function ColorSelect({ id, value, onChange, label = "Färg", opti
                 <Select.ItemIndicator className="ml-auto text-emerald-700"><CheckIcon /></Select.ItemIndicator>
               </Select.Item>)}
             </Select.Viewport>
-            <Select.ScrollDownButton className="flex justify-center text-slate-500"><ChevronDownIcon /></Select.ScrollDownButton>
           </Select.Content>
         </Select.Portal>
       </Select.Root>
