@@ -110,6 +110,39 @@ test("changing country clears the previous quote and requests the selected desti
   expect(quotes.map(([, { body }]) => body.getAll("country"))).toEqual([["SE"], ["DK"]]);
 });
 
+test("keeps a browser-filled identity through cart changes and submits the visible values", async () => {
+  const user = userEvent.setup();
+  render(<OrderPage />);
+  const form = screen.getByRole("form", { name: "Beställ 3D-utskrift" }) as HTMLFormElement;
+  const profile = {
+    name: "Liv Exempel", email: "liv@example.invalid", phone: "+45 32 12 34 56",
+    addressLine1: "Testvägen 8", addressLine2: "", postalCode: "123 45", city: "Teststad",
+  };
+  // Some browser fills update the controls without firing a React change for each one.
+  for (const [key, value] of Object.entries(profile)) {
+    (form.elements.namedItem(key) as HTMLInputElement).value = value;
+  }
+  const oldEmail = screen.getByLabelText("E-post");
+  await addModel(user);
+  expect(oldEmail).not.toBeInTheDocument();
+  expect(screen.getByLabelText("E-post")).toHaveValue(profile.email);
+  expect(screen.getByLabelText(/Adressrad 2/)).toHaveValue("");
+  expect(screen.getByLabelText("Land")).toHaveValue("SE");
+  expect(screen.getByLabelText("Landskod")).toHaveValue("+45");
+  expect(screen.getByLabelText("Telefon")).toHaveValue("32123456");
+
+  await quote(user);
+  (form.elements.namedItem("addressLine2") as HTMLInputElement).value = "Lgh 12";
+  fetchMock.mockResolvedValue(response({ success: true, orderNumber: "SP-AUTOFILL", breakdown }));
+  await user.click(screen.getByRole("button", { name: "Skicka beställning" }));
+  await screen.findByText("SP-AUTOFILL");
+  const body: FormData = fetchMock.mock.calls.find(([url]) => url === "/api/order")[1].body;
+  expect(Object.fromEntries(body)).toMatchObject({
+    ...profile, addressLine2: "Lgh 12", country: "SE", phone: "32123456", phoneCountryCode: "+45",
+  });
+  expect(screen.getByLabelText("E-post")).toHaveValue("");
+});
+
 test("shows network errors without losing the model and can recalculate", async () => {
   const user = userEvent.setup();
   render(<OrderPage />);

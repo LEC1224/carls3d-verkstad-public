@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import Layout from "../components/Layout";
 import ColorSelect from "../components/ColorSelect";
 import type { ColorOption } from "../lib/colors";
 import MaterialsInfo from "../components/MaterialsInfo";
 import DeliveryMethodSelector from "../components/DeliveryMethodSelector";
-import CustomerFields, { emptyCustomer, ShippingCountryField } from "../components/CustomerFields";
+import CustomerFields, { emptyCustomer, ShippingCountryField, syncCustomerForm, type CustomerDetails } from "../components/CustomerFields";
 import ModelPreview from "../components/ModelPreview";
 import { postalArea, postNordTariff, trackedLetterRestriction, type DeliveryMethod } from "../lib/delivery";
 import { createRequestGate, formatFileSize, isValidCopies, validateModelCart } from "../lib/checkout";
@@ -43,6 +43,7 @@ export default function OrderPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   const itemsRef = useRef<CartItem[]>([]);
   const [materialDefault, setMaterialDefault] = useState("PLA");
+  const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [busyFiles, setBusyFiles] = useState(false);
   const [pendingMaterials, setPendingMaterials] = useState<string[]>([]);
@@ -68,6 +69,8 @@ export default function OrderPage() {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("shipping");
   const pendingOptions = busyFiles || pendingMaterials.length > 0;
   const deliveryError = deliveryMethod === "shipping" ? trackedLetterRestriction(postalArea(customer.country, customer.postalCode), postNordTariff()) : "";
+  // Password managers cache field positions. Re-register the contact controls when preceding model controls appear or disappear.
+  const customerFieldsKey = items.length + "-" + deliveryMethod;
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (confirmation) confirmationRef.current?.focus(); }, [confirmation]);
@@ -92,6 +95,9 @@ export default function OrderPage() {
 
   function updateItems(update: (previous: CartItem[]) => CartItem[]) {
     const next = update(itemsRef.current);
+    if (next.length !== itemsRef.current.length && formRef.current && !orderInFlight.current) {
+      setCustomer(syncCustomerForm(formRef.current, customer));
+    }
     itemsRef.current = next;
     setItems(next);
   }
@@ -101,6 +107,12 @@ export default function OrderPage() {
     quoteController.current = null;
     setBusyQuote(false);
     setBreakdown(null);
+  }
+  function updateCustomer(next: CustomerDetails) {
+    const areaChanged = deliveryMethod === "shipping" && postalArea(next.country, next.postalCode) !== postalArea(customer.country, customer.postalCode);
+    if (areaChanged) { invalidateQuote(); setError(""); }
+    setCustomer(next);
+    return areaChanged;
   }
   async function loadColorsFor(material: string): Promise<ColorOption[]> {
     const cached = colorsCache.current[material];
@@ -231,8 +243,11 @@ export default function OrderPage() {
     }
     return true;
   }
-  async function doQuote() {
-    if (orderInFlight.current || pendingOptions || deliveryError || !validateCart()) return;
+  async function doQuote(event: MouseEvent<HTMLButtonElement>) {
+    if (orderInFlight.current || pendingOptions || !validateCart()) return;
+    const details = syncCustomerForm(event.currentTarget.form!, customer);
+    updateCustomer(details);
+    if (deliveryMethod === "shipping" && trackedLetterRestriction(postalArea(details.country, details.postalCode), postNordTariff())) return;
     invalidateQuote();
     const revision = quoteGate.current.invalidate();
     const controller = new AbortController();
@@ -241,7 +256,7 @@ export default function OrderPage() {
     setBusyQuote(true);
     try {
       const { response, data: result } = await fetchCheckoutJson("/api/quote", {
-        method: "POST", body: itemForm(itemsRef.current, couponCode, deliveryMethod, customer), signal: controller.signal,
+        method: "POST", body: itemForm(itemsRef.current, couponCode, deliveryMethod, details), signal: controller.signal,
       }, 90_000);
       if (!quoteGate.current.isCurrent(revision)) return;
       if (!response.ok || !result?.breakdown || !Number.isFinite(result.breakdown.total) || !Array.isArray(result.breakdown.items)) {
@@ -263,8 +278,9 @@ export default function OrderPage() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (orderInFlight.current || pendingOptions || !validateCart()) return;
-    if (!breakdown) { setError("Beräkna priset innan du skickar beställningen."); return; }
-    const { name, email, phone, addressLine1, postalCode, city } = customer;
+    const details = syncCustomerForm(event.currentTarget, customer);
+    if (updateCustomer(details) || !breakdown) { setError("Beräkna priset innan du skickar beställningen."); return; }
+    const { name, email, phone, addressLine1, postalCode, city } = details;
     if (!name.trim() || !email.trim() || !phone.trim()) { setError("Fyll i namn, e-post och telefon."); return; }
     if (deliveryMethod === "shipping" && (!addressLine1.trim() || !postalCode.trim() || !city.trim())) {
       setError("Fyll i adress, postnummer och ort för leveransen."); return;
@@ -273,9 +289,9 @@ export default function OrderPage() {
     setBusyOrder(true);
     setError("");
     try {
-      const form = itemForm(itemsRef.current, couponCode, deliveryMethod, customer);
+      const form = itemForm(itemsRef.current, couponCode, deliveryMethod, details);
       form.set("expectedPrice", String(breakdown.total));
-      for (const [key, value] of Object.entries(customer)) {
+      for (const [key, value] of Object.entries(details)) {
         form.set(key, value.trim());
       }
       const response = await fetch("/api/order", { method: "POST", body: form });
@@ -322,7 +338,7 @@ export default function OrderPage() {
           </dl>
           <p className="mt-4 text-sm text-emerald-950">Spara ordernumret om du behöver kontakta mig.{confirmation.deliveryMethod === "pickup" ? " Jag kontaktar dig när beställningen är klar att hämta." : " Jag kontaktar dig om beställningen."}</p>
         </div>}
-        <form onSubmit={submitOrder} aria-label="Beställ 3D-utskrift">
+        <form ref={formRef} name="checkout" autoComplete="on" onSubmit={submitOrder} aria-label="Beställ 3D-utskrift">
           <fieldset disabled={busyOrder} className="min-w-0" aria-busy={busyOrder}>
             <legend className="sr-only">Filer, pris och leveransuppgifter</legend>
             <div className="grid gap-6 lg:grid-cols-3">
@@ -378,10 +394,11 @@ export default function OrderPage() {
                     })}
                   </div>}
                   <h2 className="mb-3 mt-6 text-lg font-semibold">2. Beräkna pris</h2>
-                  <DeliveryMethodSelector value={deliveryMethod} onChange={(value) => { setDeliveryMethod(value); setError(""); invalidateQuote(); }} />
-                  {deliveryMethod === "shipping" && <ShippingCountryField id="customer-country" customer={customer} onChange={(value) => {
-                    setCustomer(value); setError(""); invalidateQuote();
-                  }} />}
+                  <DeliveryMethodSelector value={deliveryMethod} onChange={(value) => {
+                    setCustomer(syncCustomerForm(formRef.current!, customer));
+                    setDeliveryMethod(value); setError(""); invalidateQuote();
+                  }} />
+                  {deliveryMethod === "shipping" && <ShippingCountryField key={customerFieldsKey} value={customer} onChange={updateCustomer} />}
                   {deliveryError && <p role="alert" className="mt-2 text-sm text-red-800">{deliveryError}</p>}
                   <button type="button" onClick={doQuote} disabled={!items.length || busyQuote || pendingOptions || !!deliveryError} className="mt-4 rounded-xl bg-black px-5 py-2.5 text-white hover:bg-black/90 disabled:opacity-50">{busyQuote ? "Beräknar…" : "Beräkna pris"}</button>
                   <div aria-live="polite" className="mt-3 text-sm text-gray-600">{showSlowQuoteHint ? "Jobbar fortfarande! För stora filer kan det ta upp till en minut…" : busyQuote ? "Laddar upp och beräknar dina filer…" : breakdown ? "Prisuppskattningen är klar: " + money(breakdown.total) + ". Se sammanställningen för detaljer." : items.length > 0 ? "Beräkna priset efter att du har gjort dina val." : ""}</div>
@@ -389,10 +406,7 @@ export default function OrderPage() {
                 <div className="rounded-2xl border bg-white p-6 shadow-sm">
                   <h2 className="mb-3 text-lg font-semibold">3. Kontakt & leverans</h2>
                   <p className="mt-4 text-xs text-gray-600">Alla fält är obligatoriska om inget annat anges.</p>
-                  <div className="mt-3"><CustomerFields idPrefix="customer" value={customer} onChange={next => {
-                    if (postalArea(next.country, next.postalCode) !== postalArea(customer.country, customer.postalCode)) invalidateQuote();
-                    setCustomer(next);
-                  }} deliveryMethod={deliveryMethod} /></div>
+                  <div className="mt-3"><CustomerFields key={customerFieldsKey} value={customer} onChange={updateCustomer} deliveryMethod={deliveryMethod} /></div>
                   <div className="mt-6">
                     <button type="submit" disabled={!items.length || !breakdown || busyQuote || busyOrder || pendingOptions} className="rounded-xl bg-emerald-700 px-5 py-2.5 text-white hover:bg-emerald-800 disabled:opacity-50">{busyOrder ? "Skickar beställning…" : "Skicka beställning"}</button>
                     <p className="mt-2 text-sm text-gray-600" role="status">{busyOrder ? "Vänta medan beställningen skickas. Det kan ta en stund för stora filer." : !breakdown ? "Beräkna priset innan du skickar beställningen." : "Prisuppskattning: " + money(breakdown.total) + ". Betalning via Swish."}</p>

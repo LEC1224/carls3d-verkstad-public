@@ -55,6 +55,28 @@ it("blocks an overweight Danish order and restores checkout when the quantity is
   expect(screen.getByRole("button", { name: "Skicka beställning" })).toBeEnabled();
 });
 
+it("reprices a silently autofilled country before accepting the order and separates an international phone number", async () => {
+  fetchMock.mockResolvedValue(response({ success: true, orderNumber: "SP-AUTOFILL", price: 458 }));
+  const { container } = render(<FixedProductOrderForm product="minecraft-torch" initialTariff="2026" />);
+  const form = container.querySelector("form")!;
+  const profile = {
+    country: "DK", name: "Liv Exempel", email: "liv@example.invalid", phone: "0046 70 123 45 67",
+    addressLine1: "Testvej 7", addressLine2: "2. sal", postalCode: "1050", city: "København",
+  };
+  for (const [key, value] of Object.entries(profile)) {
+    (form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement).value = value;
+  }
+  fireEvent.submit(form);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByText("PostNord Tracked Letter").nextElementSibling).toHaveTextContent("218 kr");
+  expect(screen.getByLabelText("Landskod")).toHaveValue("+46");
+  fireEvent.submit(form);
+  expect(await screen.findByText("SP-AUTOFILL")).toBeInTheDocument();
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    ...profile, phoneCountryCode: "+46", phone: "701234567", expectedPrice: "458",
+  });
+});
+
 it("locks the form immediately and sends only one request for repeated submissions", async () => {
   const pending = deferred<Response>();
   fetchMock.mockReturnValue(pending.promise);

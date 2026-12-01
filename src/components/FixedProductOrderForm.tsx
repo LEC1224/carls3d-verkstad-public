@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import CustomerFields, { emptyCustomer, ShippingCountryField } from "./CustomerFields";
+import CustomerFields, { emptyCustomer, ShippingCountryField, syncCustomerForm } from "./CustomerFields";
 import DeliveryMethodSelector from "./DeliveryMethodSelector";
 import ProductImagePicker from "./ProductImagePicker";
-import { postNordTariff, type DeliveryMethod } from "../lib/delivery";
+import { postalArea, postNordTariff, type DeliveryMethod } from "../lib/delivery";
 import { quoteFixedProduct, type FixedProduct } from "../lib/fixedProducts";
 import { PRODUCT_IMAGE_COUNT, validateProductImages } from "../lib/productUploads";
 import { MAX_TORCH_QUANTITY } from "../lib/validation";
@@ -25,6 +25,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const submitLock = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const couponRequest = useRef<AbortController | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -49,7 +50,19 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
   useEffect(() => { if (confirmation) feedbackRef.current?.focus(); }, [confirmation]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
-  async function applyCoupon() {
+  function readPricedCustomer(form: HTMLFormElement) {
+    const details = syncCustomerForm(form, customer);
+    setCustomer(details);
+    if (deliveryMethod === "shipping" && postalArea(details.country, details.postalCode) !== postalArea(customer.country, customer.postalCode)) {
+      setError("Leveransadressen har ändrats. Kontrollera det uppdaterade fraktpriset.");
+      return null;
+    }
+    return details;
+  }
+
+  async function applyCoupon(event: React.MouseEvent<HTMLButtonElement>) {
+    const details = readPricedCustomer(event.currentTarget.form!);
+    if (!details) return;
     if (!quote) return;
     couponRequest.current?.abort();
     if (!couponCode.trim()) {
@@ -65,7 +78,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
       const { response, data } = await fetchCheckoutJson("/api/fixed-coupon-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product, quantity: numericQuantity, country: customer.country, postalCode: customer.postalCode, deliveryMethod, couponCode }),
+        body: JSON.stringify({ product, quantity: numericQuantity, country: details.country, postalCode: details.postalCode, deliveryMethod, couponCode }),
         signal: controller.signal,
       }, 15000);
       const result = data || {};
@@ -87,7 +100,9 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitLock.current) return;
-    if (!customer.name.trim() || !customer.email.trim() || !customer.phone.trim()) {
+    const details = readPricedCustomer(event.currentTarget);
+    if (!details) return;
+    if (!details.name.trim() || !details.email.trim() || !details.phone.trim()) {
       setError("Fyll i namn, e-post och telefon.");
       return;
     }
@@ -104,7 +119,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
     submitLock.current = true;
     setSubmitting(true);
     setError("");
-    const payload = { ...customer, deliveryMethod, couponCode: couponCode.trim(), expectedPrice: String(displayedPrice) };
+    const payload = { ...details, deliveryMethod, couponCode: couponCode.trim(), expectedPrice: String(displayedPrice) };
     try {
       let response: Response;
       if (isLamp) {
@@ -149,7 +164,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
   );
 
   return (
-    <form onSubmit={submitOrder} className="rounded-2xl border bg-white p-4 shadow-sm sm:p-6" aria-busy={submitting}>
+    <form ref={formRef} name="checkout" autoComplete="on" onSubmit={submitOrder} className="rounded-2xl border bg-white p-4 shadow-sm sm:p-6" aria-busy={submitting}>
       {error && <div ref={errorRef} tabIndex={-1} role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       <fieldset disabled={submitting} className="min-w-0 space-y-6">
         <legend className="text-xl font-semibold">Din beställning</legend>
@@ -159,16 +174,19 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
             <input id="torch-quantity" name="quantity" type="number" min={1} max={MAX_TORCH_QUANTITY} step={1} required value={quantity} onChange={(event) => setQuantity(event.target.value)} className="w-full rounded-xl border px-3 py-2 sm:max-w-40" />
           </div>
         )}
-        <DeliveryMethodSelector value={deliveryMethod} onChange={setDeliveryMethod} />
-        {deliveryMethod === "shipping" && <ShippingCountryField id={product + "-country"} customer={customer} onChange={setCustomer} />}
+        <DeliveryMethodSelector value={deliveryMethod} onChange={method => {
+          setCustomer(syncCustomerForm(formRef.current!, customer));
+          setDeliveryMethod(method);
+        }} />
+        {deliveryMethod === "shipping" && <ShippingCountryField value={customer} onChange={setCustomer} />}
         <div>
           <h2 className="mb-3 font-semibold">Kontakt & leverans</h2>
-          <CustomerFields idPrefix={product} value={customer} onChange={setCustomer} deliveryMethod={deliveryMethod} />
+          <CustomerFields key={deliveryMethod} value={customer} onChange={setCustomer} deliveryMethod={deliveryMethod} />
         </div>
         <div>
           <label htmlFor="product-coupon" className="mb-1 block text-sm font-medium">Rabattkod (valfritt)</label>
           <div className="flex gap-2">
-            <input id="product-coupon" value={couponCode} maxLength={64} onChange={(event) => setCouponCode(event.target.value)} autoCapitalize="characters" spellCheck={false} className="min-w-0 flex-1 rounded-xl border px-3 py-2" aria-describedby={currentCoupon ? "product-coupon-message" : undefined} />
+            <input id="product-coupon" value={couponCode} maxLength={64} onChange={(event) => setCouponCode(event.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="min-w-0 flex-1 rounded-xl border px-3 py-2" aria-describedby={currentCoupon ? "product-coupon-message" : undefined} />
             <button type="button" onClick={applyCoupon} disabled={couponBusy || !quote} className="rounded-xl border px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60">{couponBusy ? "Kontrollerar…" : "Tillämpa"}</button>
           </div>
           {currentCoupon && <p id="product-coupon-message" role="status" className={`mt-2 text-sm ${currentCoupon.applied ? "text-emerald-800" : "text-red-700"}`}>{currentCoupon.message}</p>}
