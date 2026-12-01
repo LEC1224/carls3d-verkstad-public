@@ -12,7 +12,7 @@ type Props = {
 export default function DeliveryMethodSelector({
   value,
   onChange,
-  shippingDescription = "Levereras med PostNord. Frakt tillkommer.",
+  shippingDescription = "PostNord inom Schengen. Paketet får väga högst 20 kg i Sverige och 2 kg till övriga länder, inklusive emballage.",
 }: Props) {
   const choiceId = useId();
   const choices: Array<{

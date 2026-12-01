@@ -3,6 +3,20 @@ import { publicError } from "../src/lib/requestErrors";
 
 const customer = { name: " Testkund ", email: "test@example.com", phone: "0701234567", deliveryMethod: "pickup" };
 
+test.each([
+  ["+46", "070-123 45 67", "+46701234567"], ["+45", "20 12 34 56", "+4520123456"],
+  ["+39", "02 12345678", "+390212345678"], ["+45", "0045 20123456", "+4520123456"],
+])("combines the dial code %s with national or international input", (prefix, phone, expected) => {
+  expect(parseCustomer({ ...customer, phoneCountryCode: prefix, phone }).phone).toBe(expected);
+});
+
+test("validates the address country independently of the phone's country", () => {
+  const fields = { ...customer, deliveryMethod: "shipping", addressLine1: "Testvej 1", city: "København", postalCode: "1050", phoneCountryCode: "+46" };
+  expect(parseCustomer({ ...fields, country: "DK" })).toMatchObject({ country: "Danmark", phone: "+46701234567" });
+  for (const country of ["GB", "IE", "CY", "", "okänt"]) expect(() => parseCustomer({ ...fields, country })).toThrow("Schengen");
+  expect(() => parseCustomer({ ...fields, country: "DK", phoneCountryCode: "+45", phone: "+46701234567" })).toThrow("landskod");
+});
+
 test("multipart single fields and pickup customer details normalize without an address", () => {
   expect(parseCustomer(Object.fromEntries(Object.entries(customer).map(([key, value]) => [key, [value]])))).toMatchObject({
     name: "Testkund", deliveryMethod: "pickup", addressLine1: "", addressLine2: null, city: "", country: "",

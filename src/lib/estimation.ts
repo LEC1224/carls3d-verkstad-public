@@ -1,4 +1,5 @@
 import fs from "fs";
+import type { DimensionsMm } from "./delivery";
 import { RequestError } from "./requestErrors";
 
 type Point3 = { x: number; y: number; z: number };
@@ -463,16 +464,18 @@ function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | n
   };
 }
 
-export function estimateFromFile(filePath: string, material: string): VolumeResult {
+export function estimateFromFile(filePath: string, material: string): VolumeResult & { dimensionsMm: DimensionsMm } {
   const mesh = readMesh(filePath);
   if (!mesh.triangleCount || !Number.isFinite(mesh.volumeMm3)) {
     throw new RequestError("Kunde inte läsa någon giltig 3D-modell ur filen. Exportera den som STL eller OBJ och försök igen.");
   }
+  const { minX, minY, minZ, maxX, maxY, maxZ } = mesh.bounds;
+  const dimensionsMm: DimensionsMm = [maxX - minX, maxY - minY, maxZ - minZ];
   try {
     const pseudo = estimatePseudoSlice(mesh, material);
-    if (pseudo) return pseudo;
+    if (pseudo) return { ...pseudo, dimensionsMm };
   } catch (error) {
     console.error("Pseudo slicer failed, falling back to volume estimate:", error);
   }
-  return estimateVolumeFallback(mesh, material, "pseudo_slicer_failed");
+  return { ...estimateVolumeFallback(mesh, material, "pseudo_slicer_failed"), dimensionsMm };
 }

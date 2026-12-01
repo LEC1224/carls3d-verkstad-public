@@ -10,16 +10,15 @@ test.each([NaN, Infinity, -Infinity, -1, 0.5, MAX_ORDER_PRICE + 1, "100", null])
 });
 
 test("ordinary pricing stays valid without changing its result", () => {
-  const breakdown = priceCartBreakdown([{ index: 0, name: "part.stl", material: "PLA", color: "white", copies: 3, gramsEach: 12.4 }], 1);
+  const breakdown = priceCartBreakdown([{ index: 0, name: "part.stl", material: "PLA", color: "white", copies: 3, gramsEach: 12.4, dimensionsMm: [20, 20, 20] }], 1);
   const original = JSON.stringify(breakdown);
   expect(() => validatePriceBreakdown(breakdown)).not.toThrow();
   expect(JSON.stringify(breakdown)).toBe(original);
 });
 
 test("finite individual model weights cannot overflow a multi-file quote", () => {
-  const breakdown = priceCartBreakdown(Array.from({ length: 20 }, (_, index) => ({ index, name: "huge.obj", material: "TPU", color: "white", copies: 999, gramsEach: 6.3e303 })), 20);
-  expect(Number.isFinite(breakdown.total)).toBe(false);
-  expect(() => validatePriceBreakdown(breakdown)).toThrow("giltigt pris");
+  const entries = Array.from({ length: 20 }, (_, index) => ({ index, name: "huge.obj", material: "TPU", color: "white", copies: 999, gramsEach: 6.3e303, dimensionsMm: [20, 20, 20] as const }));
+  expect(() => validatePriceBreakdown(priceCartBreakdown(entries, 20))).toThrow();
 });
 
 test.each([

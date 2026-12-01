@@ -53,7 +53,8 @@ if (process.argv[2] === '--estimate-file') {
     }));
     const baseline = baselineRef ? measure('baseline') : undefined;
     const current = measure('current');
-    const equal = baseline ? isDeepStrictEqual(baseline.result, current.result) : undefined;
+    const { dimensionsMm, ...printEstimate } = current.result;
+    const equal = baseline ? isDeepStrictEqual(baseline.result, baseline.result.dimensionsMm ? current.result : printEstimate) : undefined;
     report.push({ fixture, baseline, current, equal });
     if (equal === false) process.exitCode = 1;
   }

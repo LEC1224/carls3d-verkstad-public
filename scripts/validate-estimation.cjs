@@ -144,11 +144,15 @@ for(let index=0;index<caseCount;index++) {
   writeMesh(filename,fixture.triangles,fixture.format);
   const before=baselineEstimator.estimateFromFile(filename,fixture.material);
   const after=currentEstimator.estimateFromFile(filename,fixture.material);
-  const entries=(estimate)=>[{index:0,name:path.basename(filename),material:fixture.material,color:'white',copies:fixture.copies,gramsEach:estimate.grams}];
+  const entries=(estimate)=>[{index:0,name:path.basename(filename),material:fixture.material,color:'white',copies:fixture.copies,gramsEach:estimate.grams,dimensionsMm:after.dimensionsMm}];
   const beforePrice=baselinePricing.priceCartBreakdown(entries(before),1);
-  const afterPrice=currentPricing.priceCartBreakdown(entries(after),1);
+  // Compare printing charges independently of the delivery tariff in either revision.
+  const pickup = require('../src/lib/delivery.ts').quoteDelivery([], 'pickup', '');
+  const afterPrice=currentPricing.priceCartBreakdown(entries(after),1,pickup);
   const {triangles,...parameters}=fixture;
-  results.push({index:index+1,...parameters,triangles:triangles.length,identicalEstimate:isDeepStrictEqual(before,after),identicalPrice:isDeepStrictEqual(beforePrice,afterPrice),numericDifferences:numericDifferences(before,after),before,after,beforePrice,afterPrice});
+  const {dimensionsMm,...printEstimate}=after;
+  const printCharges = ({materialCost,baseFee,fileFee,grams,items}) => ({materialCost,baseFee,fileFee,grams,items});
+  results.push({index:index+1,...parameters,triangles:triangles.length,identicalEstimate:isDeepStrictEqual(before,before.dimensionsMm ? after : printEstimate),identicalPrice:isDeepStrictEqual(printCharges(beforePrice),printCharges(afterPrice)),numericDifferences:numericDifferences(before,after),before,after,beforePrice,afterPrice});
   if((index+1)%10===0 || index+1===caseCount) console.log(`Validated ${index+1}/${caseCount}: ${results.filter((r)=>!r.identicalEstimate||!r.identicalPrice).length} mismatches; ${Math.round((Date.now()-started)/1000)} seconds.`);
 }
 const allDifferences=results.flatMap((result)=>result.numericDifferences);

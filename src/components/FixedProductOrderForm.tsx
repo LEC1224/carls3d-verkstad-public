@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import CustomerFields, { emptyCustomer } from "./CustomerFields";
+import CustomerFields, { emptyCustomer, ShippingCountryField } from "./CustomerFields";
 import DeliveryMethodSelector from "./DeliveryMethodSelector";
 import ProductImagePicker from "./ProductImagePicker";
-import { LITHOPHANE_SHIPPING_COST, MINECRAFT_TORCH_SHIPPING_COST, priceBeforeCouponForDelivery, type DeliveryMethod } from "../lib/delivery";
+import { postNordTariff, type DeliveryMethod } from "../lib/delivery";
+import { quoteFixedProduct, type FixedProduct } from "../lib/fixedProducts";
 import { PRODUCT_IMAGE_COUNT, validateProductImages } from "../lib/productUploads";
 import { MAX_TORCH_QUANTITY } from "../lib/validation";
 import { CheckoutRequestTimeoutError, fetchCheckoutJson } from "../lib/checkoutRequest";
 
-type Product = "lithophane" | "minecraft-torch";
 type CouponResult = { key: string; price?: number; message: string; applied: boolean };
 type Confirmation = { orderNumber: string; price: number; deliveryMethod: DeliveryMethod };
 
-export default function FixedProductOrderForm({ product }: { product: Product }) {
+export default function FixedProductOrderForm({ product, initialTariff }: { product: FixedProduct; initialTariff?: ReturnType<typeof postNordTariff> }) {
   const isLamp = product === "lithophane";
   const [customer, setCustomer] = useState(emptyCustomer);
+  const [tariff, setTariff] = useState(initialTariff ?? postNordTariff());
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("shipping");
   const [quantity, setQuantity] = useState("1");
   const [images, setImages] = useState<File[]>([]);
@@ -29,12 +30,15 @@ export default function FixedProductOrderForm({ product }: { product: Product })
   const errorRef = useRef<HTMLDivElement>(null);
   const numericQuantity = Number(quantity);
   const quantityValid = Number.isInteger(numericQuantity) && numericQuantity >= 1 && numericQuantity <= MAX_TORCH_QUANTITY;
-  const basePrice = isLamp ? 500 : 100 + (quantityValid ? numericQuantity : 1) * 200;
-  const shippingCost = isLamp ? LITHOPHANE_SHIPPING_COST : MINECRAFT_TORCH_SHIPPING_COST;
-  const priceBeforeCoupon = priceBeforeCouponForDelivery(basePrice, shippingCost, deliveryMethod);
-  const couponKey = JSON.stringify([priceBeforeCoupon, couponCode.trim()]);
+  let quote: ReturnType<typeof quoteFixedProduct> | undefined;
+  let shippingError = "";
+  if (quantityValid) {
+    try { quote = quoteFixedProduct(product, numericQuantity, deliveryMethod, customer.country, customer.postalCode, tariff); }
+    catch (cause) { shippingError = cause instanceof Error ? cause.message : "Frakten kunde inte beräknas."; }
+  }
+  const couponKey = JSON.stringify([product, numericQuantity, deliveryMethod, customer.country, quote?.total, couponCode.trim()]);
   const currentCoupon = couponResult?.key === couponKey ? couponResult : null;
-  const displayedPrice = currentCoupon?.price ?? priceBeforeCoupon;
+  const displayedPrice = currentCoupon?.price ?? quote?.total;
 
   useEffect(() => () => couponRequest.current?.abort(), []);
   useEffect(() => {
@@ -46,6 +50,7 @@ export default function FixedProductOrderForm({ product }: { product: Product })
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
   async function applyCoupon() {
+    if (!quote) return;
     couponRequest.current?.abort();
     if (!couponCode.trim()) {
       setCouponResult({ key: couponKey, message: "Fyll i en rabattkod först.", applied: false });
@@ -60,7 +65,7 @@ export default function FixedProductOrderForm({ product }: { product: Product })
       const { response, data } = await fetchCheckoutJson("/api/fixed-coupon-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ price: priceBeforeCoupon, couponCode, ...(!isLamp ? { startFee: 100, allowStartFeeRemoval: true } : {}) }),
+        body: JSON.stringify({ product, quantity: numericQuantity, country: customer.country, postalCode: customer.postalCode, deliveryMethod, couponCode }),
         signal: controller.signal,
       }, 15000);
       const result = data || {};
@@ -87,6 +92,7 @@ export default function FixedProductOrderForm({ product }: { product: Product })
       return;
     }
     if (!isLamp && !quantityValid) { setError("Ange ett helt antal mellan 1 och 999 facklor."); return; }
+    if (!quote) { setError(shippingError); return; }
     if (isLamp && (images.length !== PRODUCT_IMAGE_COUNT || validateProductImages(images))) {
       setError(validateProductImages(images) || "Välj exakt 4 bilder till lampan.");
       return;
@@ -98,7 +104,7 @@ export default function FixedProductOrderForm({ product }: { product: Product })
     submitLock.current = true;
     setSubmitting(true);
     setError("");
-    const payload = { ...customer, deliveryMethod, couponCode: couponCode.trim() };
+    const payload = { ...customer, deliveryMethod, couponCode: couponCode.trim(), expectedPrice: String(displayedPrice) };
     try {
       let response: Response;
       if (isLamp) {
@@ -110,7 +116,11 @@ export default function FixedProductOrderForm({ product }: { product: Product })
         response = await fetch("/api/minecraft-torch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, quantity: numericQuantity }) });
       }
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(result.error || "Beställningen kunde inte skickas. Försök igen."); return; }
+      if (!response.ok) {
+        if (result.code === "PRICE_CHANGED") { setTariff(postNordTariff()); setCouponResult(null); }
+        setError(result.error || "Beställningen kunde inte skickas. Försök igen.");
+        return;
+      }
       if (!result.success || typeof result.orderNumber !== "string" || !Number.isFinite(result.price)) {
         throw new Error("Missing order confirmation");
       }
@@ -149,7 +159,8 @@ export default function FixedProductOrderForm({ product }: { product: Product })
             <input id="torch-quantity" name="quantity" type="number" min={1} max={MAX_TORCH_QUANTITY} step={1} required value={quantity} onChange={(event) => setQuantity(event.target.value)} className="w-full rounded-xl border px-3 py-2 sm:max-w-40" />
           </div>
         )}
-        <DeliveryMethodSelector value={deliveryMethod} onChange={setDeliveryMethod} shippingDescription="Levereras med PostNord. Frakt ingår i priset." />
+        <DeliveryMethodSelector value={deliveryMethod} onChange={setDeliveryMethod} />
+        {deliveryMethod === "shipping" && <ShippingCountryField id={product + "-country"} customer={customer} onChange={setCustomer} />}
         <div>
           <h2 className="mb-3 font-semibold">Kontakt & leverans</h2>
           <CustomerFields idPrefix={product} value={customer} onChange={setCustomer} deliveryMethod={deliveryMethod} />
@@ -158,18 +169,21 @@ export default function FixedProductOrderForm({ product }: { product: Product })
           <label htmlFor="product-coupon" className="mb-1 block text-sm font-medium">Rabattkod (valfritt)</label>
           <div className="flex gap-2">
             <input id="product-coupon" value={couponCode} maxLength={64} onChange={(event) => setCouponCode(event.target.value)} autoCapitalize="characters" spellCheck={false} className="min-w-0 flex-1 rounded-xl border px-3 py-2" aria-describedby={currentCoupon ? "product-coupon-message" : undefined} />
-            <button type="button" onClick={applyCoupon} disabled={couponBusy || (!isLamp && !quantityValid)} className="rounded-xl border px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60">{couponBusy ? "Kontrollerar…" : "Tillämpa"}</button>
+            <button type="button" onClick={applyCoupon} disabled={couponBusy || !quote} className="rounded-xl border px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60">{couponBusy ? "Kontrollerar…" : "Tillämpa"}</button>
           </div>
           {currentCoupon && <p id="product-coupon-message" role="status" className={`mt-2 text-sm ${currentCoupon.applied ? "text-emerald-800" : "text-red-700"}`}>{currentCoupon.message}</p>}
         </div>
         <div className="rounded-xl bg-gray-50 p-4" aria-live="polite" aria-atomic="true">
-          <div className="flex justify-between gap-4 text-sm"><span>{isLamp ? "Lithophane-lampa" : `Facklor (${quantityValid ? numericQuantity : "–"} st), inkl. startavgift`}</span><span className="whitespace-nowrap">{basePrice} kr</span></div>
-          {deliveryMethod === "pickup" && <div className="mt-2 flex justify-between gap-4 text-sm"><span>Fraktavdrag vid avhämtning</span><span>−{shippingCost} kr</span></div>}
-          {currentCoupon?.applied && <div className="mt-2 flex justify-between gap-4 text-sm text-emerald-800"><span>Rabatt</span><span>−{priceBeforeCoupon - displayedPrice} kr</span></div>}
-          <div className="mt-3 flex justify-between border-t pt-3 text-lg font-semibold"><span>Totalt</span><span>{!isLamp && !quantityValid ? "–" : `${displayedPrice} kr`}</span></div>
-          <p className="mt-2 text-xs text-gray-600">{deliveryMethod === "shipping" ? "Frakt ingår." : "Ingen frakt vid avhämtning."}</p>
+          {quote && <>
+            <div className="flex justify-between gap-4 text-sm"><span>{isLamp ? "Lithophane-lampa" : `Facklor (${numericQuantity} st), inkl. startavgift`}</span><span>{quote.productPrice} kr</span></div>
+            <div className="mt-2 flex justify-between gap-4 text-sm"><span>{quote.delivery.service}</span><span>{quote.delivery.shipping} kr</span></div>
+            {quote.delivery.service === "PostNord Service Point" && <p className="mt-1 text-xs text-gray-600">Paketet hämtas hos ett PostNord-ombud.</p>}
+            {currentCoupon?.applied && <div className="mt-2 flex justify-between gap-4 text-sm text-emerald-800"><span>Rabatt</span><span>−{quote.total - displayedPrice} kr</span></div>}
+          </>}
+          {shippingError && <p role="alert" className="text-sm text-red-800">{shippingError}</p>}
+          <div className="mt-3 flex justify-between border-t pt-3 text-lg font-semibold"><span>Totalt</span><span>{displayedPrice == null ? "–" : `${displayedPrice} kr`}</span></div>
         </div>
-        <button type="submit" disabled={submitting || couponBusy} className="w-full rounded-xl bg-emerald-700 px-5 py-3 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">{submitting ? "Skickar beställning…" : "Skicka beställning"}</button>
+        <button type="submit" disabled={submitting || couponBusy || !quote} className="w-full rounded-xl bg-emerald-700 px-5 py-3 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">{submitting ? "Skickar beställning…" : "Skicka beställning"}</button>
       </fieldset>
     </form>
   );

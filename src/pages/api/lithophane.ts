@@ -4,9 +4,9 @@ import path from "path";
 import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
 import { applyFixedCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
-import { LITHOPHANE_SHIPPING_COST, priceBeforeCouponForDelivery } from "../../lib/delivery";
+import { quoteFixedProduct } from "../../lib/fixedProducts";
 import { prisma } from "../../lib/prisma";
-import { parseCustomer, singleField } from "../../lib/orderValidation";
+import { confirmQuotedPrice, parseCustomer, singleField } from "../../lib/orderValidation";
 import { RequestError, publicError } from "../../lib/requestErrors";
 import { parseUpload, uploadedFiles } from "../../lib/uploads";
 import { persistOrder } from "../../lib/persistOrder";
@@ -34,10 +34,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (images.length !== LITHOPHANE_IMAGE_COUNT) throw new RequestError("Du måste ladda upp exakt 4 bilder.");
     images.forEach(validateImageUpload);
     const coupon = await requireValidCoupon(prisma, singleField(fields.couponCode, "rabattkod"));
-    const fixedPrice = 500;
-    const priceBeforeCoupon = priceBeforeCouponForDelivery(fixedPrice, LITHOPHANE_SHIPPING_COST, deliveryMethod);
-    const discounted = applyFixedCoupon(priceBeforeCoupon, coupon);
+    const quote = quoteFixedProduct("lithophane", 1, deliveryMethod, country, postalCode);
+    const discounted = applyFixedCoupon(quote.total, coupon, { shipping: quote.delivery.shipping });
     const price = discounted.price;
+    confirmQuotedPrice(fields.expectedPrice, price);
     const { order, finalFiles } = await persistOrder(prisma, {
       ...customer, type: "lithophane", price, discount: discounted.discount,
       couponCode: discounted.coupon?.code || null, status: "Ny",
@@ -89,12 +89,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       lines.push("Lithophane-bilder:");
       for (const f of finalFiles) lines.push(`- ${f.token}  ${f.filename}  —  PLA/vit`);
       lines.push("");
-      lines.push(`Fast pris inkl. frakt: ${fixedPrice} kr`);
-      lines.push(
-        deliveryMethod === "pickup"
-          ? `Fraktavdrag: -${LITHOPHANE_SHIPPING_COST} kr`
-          : `Frakt (ingår i priset): ${LITHOPHANE_SHIPPING_COST} kr`
-      );
+      lines.push(`Lithophane-lampa: ${quote.productPrice} kr`);
+      lines.push(`${quote.delivery.service}: ${quote.delivery.shipping} kr`);
       if (discounted.coupon) {
         lines.push(`Rabattkod: ${discounted.coupon.code}`);
         lines.push(`Rabatt: -${discounted.discount} kr`);
@@ -114,8 +110,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   } catch (error) {
     console.error("API /lithophane error:", error);
-    const response = publicError(error, "Något gick fel vid uppladdning/beställning. Mejla gärna info@carls3d.se så hjälper vi dig.");
-    return res.status(response.status).json({ error: response.error });
+    const { status, ...body } = publicError(error, "Något gick fel vid uppladdning/beställning. Mejla gärna info@carls3d.se så hjälper vi dig.");
+    return res.status(status).json(body);
   } finally {
     await upload?.cleanup().catch((error) => console.error("Kunde inte städa bildfiler:", error));
   }

@@ -5,9 +5,9 @@ import { priceCartBreakdown } from "../../lib/pricing";
 import { logPriceCalculation } from "../../lib/priceCalculationLog";
 import { applyStandardCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
-import { applyDeliveryToBreakdown, normalizeDeliveryMethod } from "../../lib/delivery";
+import { quoteDelivery } from "../../lib/delivery";
 import { prisma } from "../../lib/prisma";
-import { parseItemsMeta, singleField } from "../../lib/orderValidation";
+import { parseDelivery, parseItemsMeta, singleField } from "../../lib/orderValidation";
 import { RequestError, publicError } from "../../lib/requestErrors";
 import { parseUpload, uploadedFiles } from "../../lib/uploads";
 import { MAX_FILE_SIZE, MAX_MODEL_FILES, MAX_TOTAL_MODEL_SIZE } from "../../lib/validation";
@@ -27,6 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       maxFileSize: MAX_FILE_SIZE, maxTotalFileSize: MAX_TOTAL_MODEL_SIZE, maxFiles: MAX_MODEL_FILES,
     });
     const { fields, files } = upload;
+    const { deliveryMethod, country } = parseDelivery(fields);
     const upFiles = uploadedFiles(files, "files");
     if (!upFiles.length) throw new RequestError("Ladda upp minst en STL/OBJ-fil.");
     const meta = parseItemsMeta(fields.itemsMeta, upFiles.length);
@@ -37,12 +38,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!/\.(stl|obj)$/i.test(name)) throw new RequestError(`Endast STL/OBJ: ${name}`);
       const item = meta[index];
       const estimate = estimateFromFile(file.filepath, item.material);
-      return { index, name, ...item, gramsEach: estimate.grams, estimate };
+      return { index, name, ...item, gramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
     });
-    const deliveryMethod = normalizeDeliveryMethod(singleField(fields.deliveryMethod, "leveranssätt", "shipping"));
-    const breakdown = applyStandardCoupon(
-      applyDeliveryToBreakdown(priceCartBreakdown(entries, upFiles.length), deliveryMethod), coupon
-    );
+    const delivery = quoteDelivery(entries, deliveryMethod, country, singleField(fields.postalCode, "postnummer"));
+    const breakdown = applyStandardCoupon(priceCartBreakdown(entries, upFiles.length, delivery), coupon);
     validatePriceBreakdown(breakdown);
     logPriceCalculation("quote", entries, breakdown);
     return res.status(200).json({ breakdown });

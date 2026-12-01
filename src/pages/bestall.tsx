@@ -5,15 +5,16 @@ import ColorSelect from "../components/ColorSelect";
 import type { ColorOption } from "../lib/colors";
 import MaterialsInfo from "../components/MaterialsInfo";
 import DeliveryMethodSelector from "../components/DeliveryMethodSelector";
+import CustomerFields, { emptyCustomer, ShippingCountryField } from "../components/CustomerFields";
 import ModelPreview from "../components/ModelPreview";
-import type { DeliveryMethod } from "../lib/delivery";
+import { postalArea, postNordTariff, trackedLetterRestriction, type DeliveryMethod } from "../lib/delivery";
 import { createRequestGate, formatFileSize, isValidCopies, validateModelCart } from "../lib/checkout";
 import { MAX_MODEL_COPIES, MAX_MODEL_FILES, SUPPORTED_MATERIALS } from "../lib/validation";
 import { CheckoutRequestTimeoutError, fetchCheckoutJson } from "../lib/checkoutRequest";
 
 type Breakdown = {
   packagingGrams: number; materialCost: number; fileFee: number; baseFee: number;
-  shipping: number; total: number; totalBeforeDiscount?: number;
+  shipping: number; service: string; packedGrams: number; total: number; totalBeforeDiscount?: number;
   coupon?: { code: string; discount: number };
   items: Array<{ index: number; name: string; material: string; color: string; copies: number;
     gramsEach: number; perGram: number; materialCost: number }>;
@@ -24,7 +25,7 @@ type Confirmation = { orderNumber: string; email: string; deliveryMethod: Delive
 const money = (value: number) => value.toLocaleString("sv-SE", { maximumFractionDigits: 2 }) + " kr";
 const inputClass = "w-full rounded-xl border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100";
 
-function itemForm(items: CartItem[], couponCode: string, deliveryMethod: DeliveryMethod) {
+function itemForm(items: CartItem[], couponCode: string, deliveryMethod: DeliveryMethod, customer: ReturnType<typeof emptyCustomer>) {
   const form = new FormData();
   for (const item of items) form.append("files", item.file);
   form.append("itemsMeta", JSON.stringify(items.map((item) => ({
@@ -33,6 +34,8 @@ function itemForm(items: CartItem[], couponCode: string, deliveryMethod: Deliver
   }))));
   form.append("couponCode", couponCode.trim());
   form.append("deliveryMethod", deliveryMethod);
+  form.append("country", customer.country);
+  form.append("postalCode", customer.postalCode);
   return form;
 }
 
@@ -61,16 +64,10 @@ export default function OrderPage() {
   const errorRef = useRef<HTMLDivElement>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const confirmationRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [customer, setCustomer] = useState(emptyCustomer);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("shipping");
-  const [addressLine1, setAddressLine1] = useState("");
-  const [addressLine2, setAddressLine2] = useState("");
-  const [postalCode, setPostalCode] = useState("");
-  const [city, setCity] = useState("");
-  const [country, setCountry] = useState("Sverige");
-  const [phone, setPhone] = useState("");
   const pendingOptions = busyFiles || pendingMaterials.length > 0;
+  const deliveryError = deliveryMethod === "shipping" ? trackedLetterRestriction(postalArea(customer.country, customer.postalCode), postNordTariff()) : "";
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (confirmation) confirmationRef.current?.focus(); }, [confirmation]);
@@ -235,7 +232,7 @@ export default function OrderPage() {
     return true;
   }
   async function doQuote() {
-    if (orderInFlight.current || pendingOptions || !validateCart()) return;
+    if (orderInFlight.current || pendingOptions || deliveryError || !validateCart()) return;
     invalidateQuote();
     const revision = quoteGate.current.invalidate();
     const controller = new AbortController();
@@ -244,7 +241,7 @@ export default function OrderPage() {
     setBusyQuote(true);
     try {
       const { response, data: result } = await fetchCheckoutJson("/api/quote", {
-        method: "POST", body: itemForm(itemsRef.current, couponCode, deliveryMethod), signal: controller.signal,
+        method: "POST", body: itemForm(itemsRef.current, couponCode, deliveryMethod, customer), signal: controller.signal,
       }, 90_000);
       if (!quoteGate.current.isCurrent(revision)) return;
       if (!response.ok || !result?.breakdown || !Number.isFinite(result.breakdown.total) || !Array.isArray(result.breakdown.items)) {
@@ -267,6 +264,7 @@ export default function OrderPage() {
     event.preventDefault();
     if (orderInFlight.current || pendingOptions || !validateCart()) return;
     if (!breakdown) { setError("Beräkna priset innan du skickar beställningen."); return; }
+    const { name, email, phone, addressLine1, postalCode, city } = customer;
     if (!name.trim() || !email.trim() || !phone.trim()) { setError("Fyll i namn, e-post och telefon."); return; }
     if (deliveryMethod === "shipping" && (!addressLine1.trim() || !postalCode.trim() || !city.trim())) {
       setError("Fyll i adress, postnummer och ort för leveransen."); return;
@@ -275,14 +273,16 @@ export default function OrderPage() {
     setBusyOrder(true);
     setError("");
     try {
-      const form = itemForm(itemsRef.current, couponCode, deliveryMethod);
-      for (const [key, value] of Object.entries({ name, email, phone, addressLine1, addressLine2, postalCode, city, country })) {
-        form.append(key, value.trim());
+      const form = itemForm(itemsRef.current, couponCode, deliveryMethod, customer);
+      form.set("expectedPrice", String(breakdown.total));
+      for (const [key, value] of Object.entries(customer)) {
+        form.set(key, value.trim());
       }
       const response = await fetch("/api/order", { method: "POST", body: form });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
         setError(result?.error || "Kunde inte bekräfta beställningen. Kontakta info@carls3d.se om du är osäker på om den kom fram.");
+        if (result?.code === "PRICE_CHANGED") invalidateQuote();
         if (result?.code === "COLOR_UNAVAILABLE") await refreshUnavailableColors();
         return;
       }
@@ -294,8 +294,7 @@ export default function OrderPage() {
       updateItems(() => []);
       setPreviewId(null);
       invalidateQuote();
-      setName(""); setEmail(""); setPhone("");
-      setAddressLine1(""); setAddressLine2(""); setPostalCode(""); setCity(""); setCountry("Sverige");
+      setCustomer(emptyCustomer());
       setDeliveryMethod("shipping"); setCouponCode("");
     } catch {
       setError("Anslutningen bröts och vi kunde inte bekräfta beställningen. Dina uppgifter finns kvar. Kontakta info@carls3d.se innan du skickar igen, så undviker vi en dubbelbeställning.");
@@ -319,7 +318,7 @@ export default function OrderPage() {
             <div><dt className="text-emerald-900">Ordernummer</dt><dd className="break-all font-semibold">{confirmation.orderNumber}</dd></div>
             <div><dt className="text-emerald-900">Totalt</dt><dd className="font-semibold">{money(confirmation.breakdown.total)}</dd></div>
             <div><dt className="text-emerald-900">Kontakt</dt><dd className="break-all">{confirmation.email}</dd></div>
-            <div><dt className="text-emerald-900">Leverans</dt><dd>{confirmation.deliveryMethod === "pickup" ? "Hämtas hos mig" : "PostNord"}</dd></div>
+            <div><dt className="text-emerald-900">Leverans</dt><dd>{confirmation.breakdown.service}</dd></div>
           </dl>
           <p className="mt-4 text-sm text-emerald-950">Spara ordernumret om du behöver kontakta mig.{confirmation.deliveryMethod === "pickup" ? " Jag kontaktar dig när beställningen är klar att hämta." : " Jag kontaktar dig om beställningen."}</p>
         </div>}
@@ -379,25 +378,21 @@ export default function OrderPage() {
                     })}
                   </div>}
                   <h2 className="mb-3 mt-6 text-lg font-semibold">2. Beräkna pris</h2>
-                  <button type="button" onClick={doQuote} disabled={!items.length || busyQuote || pendingOptions} className="rounded-xl bg-black px-5 py-2.5 text-white hover:bg-black/90 disabled:opacity-50">{busyQuote ? "Beräknar…" : "Beräkna pris"}</button>
+                  <DeliveryMethodSelector value={deliveryMethod} onChange={(value) => { setDeliveryMethod(value); setError(""); invalidateQuote(); }} />
+                  {deliveryMethod === "shipping" && <ShippingCountryField id="customer-country" customer={customer} onChange={(value) => {
+                    setCustomer(value); setError(""); invalidateQuote();
+                  }} />}
+                  {deliveryError && <p role="alert" className="mt-2 text-sm text-red-800">{deliveryError}</p>}
+                  <button type="button" onClick={doQuote} disabled={!items.length || busyQuote || pendingOptions || !!deliveryError} className="mt-4 rounded-xl bg-black px-5 py-2.5 text-white hover:bg-black/90 disabled:opacity-50">{busyQuote ? "Beräknar…" : "Beräkna pris"}</button>
                   <div aria-live="polite" className="mt-3 text-sm text-gray-600">{showSlowQuoteHint ? "Jobbar fortfarande! För stora filer kan det ta upp till en minut…" : busyQuote ? "Laddar upp och beräknar dina filer…" : breakdown ? "Prisuppskattningen är klar: " + money(breakdown.total) + ". Se sammanställningen för detaljer." : items.length > 0 ? "Beräkna priset efter att du har gjort dina val." : ""}</div>
                 </div>
                 <div className="rounded-2xl border bg-white p-6 shadow-sm">
                   <h2 className="mb-3 text-lg font-semibold">3. Kontakt & leverans</h2>
-                  <DeliveryMethodSelector value={deliveryMethod} onChange={(value) => { setDeliveryMethod(value); invalidateQuote(); }} />
                   <p className="mt-4 text-xs text-gray-600">Alla fält är obligatoriska om inget annat anges.</p>
-                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div><label htmlFor="customer-name" className="mb-1 block text-sm font-medium">Namn</label><input id="customer-name" name="name" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} className={inputClass} /></div>
-                    <div><label htmlFor="customer-email" className="mb-1 block text-sm font-medium">E-post</label><input id="customer-email" name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} /></div>
-                    <div><label htmlFor="customer-phone" className="mb-1 block text-sm font-medium">Telefon</label><input id="customer-phone" name="phone" type="tel" autoComplete="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} className={inputClass} /></div>
-                    {deliveryMethod === "shipping" ? <>
-                      <div className="sm:col-span-2"><label htmlFor="address-line-1" className="mb-1 block text-sm font-medium">Adress</label><input id="address-line-1" name="addressLine1" autoComplete="shipping address-line1" required value={addressLine1} onChange={(event) => setAddressLine1(event.target.value)} placeholder="Gata och nummer" className={inputClass} /></div>
-                      <div className="sm:col-span-2"><label htmlFor="address-line-2" className="mb-1 block text-sm font-medium">Adressrad 2 (valfritt)</label><input id="address-line-2" name="addressLine2" autoComplete="shipping address-line2" value={addressLine2} onChange={(event) => setAddressLine2(event.target.value)} placeholder="Lgh, c/o, etc." className={inputClass} /></div>
-                      <div><label htmlFor="postal-code" className="mb-1 block text-sm font-medium">Postnummer</label><input id="postal-code" name="postalCode" autoComplete="shipping postal-code" inputMode="numeric" required value={postalCode} onChange={(event) => setPostalCode(event.target.value)} className={inputClass} /></div>
-                      <div><label htmlFor="customer-city" className="mb-1 block text-sm font-medium">Ort</label><input id="customer-city" name="city" autoComplete="shipping address-level2" required value={city} onChange={(event) => setCity(event.target.value)} className={inputClass} /></div>
-                      <div><label htmlFor="customer-country" className="mb-1 block text-sm font-medium">Land</label><input id="customer-country" name="country" autoComplete="shipping country-name" required value={country} onChange={(event) => setCountry(event.target.value)} className={inputClass} /></div>
-                    </> : <p className="text-sm text-gray-600 sm:col-span-2">Ingen adress behövs. Jag kontaktar dig när beställningen är klar att hämta.</p>}
-                  </div>
+                  <div className="mt-3"><CustomerFields idPrefix="customer" value={customer} onChange={next => {
+                    if (postalArea(next.country, next.postalCode) !== postalArea(customer.country, customer.postalCode)) invalidateQuote();
+                    setCustomer(next);
+                  }} deliveryMethod={deliveryMethod} /></div>
                   <div className="mt-6">
                     <button type="submit" disabled={!items.length || !breakdown || busyQuote || busyOrder || pendingOptions} className="rounded-xl bg-emerald-700 px-5 py-2.5 text-white hover:bg-emerald-800 disabled:opacity-50">{busyOrder ? "Skickar beställning…" : "Skicka beställning"}</button>
                     <p className="mt-2 text-sm text-gray-600" role="status">{busyOrder ? "Vänta medan beställningen skickas. Det kan ta en stund för stora filer." : !breakdown ? "Beräkna priset innan du skickar beställningen." : "Prisuppskattning: " + money(breakdown.total) + ". Betalning via Swish."}</p>
@@ -431,14 +426,15 @@ export default function OrderPage() {
                       <div className="flex justify-between gap-3"><dt>Startavgift</dt><dd>{money(breakdown.baseFee)}</dd></div>
                       <div className="flex justify-between gap-3"><dt>Material</dt><dd>{money(breakdown.materialCost)}</dd></div>
                       <div className="flex justify-between gap-3"><dt>Filavgift</dt><dd>{money(breakdown.fileFee)}</dd></div>
-                      <div className="flex justify-between gap-3"><dt>{deliveryMethod === "pickup" ? "Avhämtning" : "Frakt"}</dt><dd>{money(breakdown.shipping)}</dd></div>
+                      <div className="flex justify-between gap-3"><dt>{breakdown.service}</dt><dd>{money(breakdown.shipping)}</dd></div>
                       {breakdown.coupon && <>
                         <div className="flex justify-between gap-3 text-gray-600"><dt>Ordinarie total</dt><dd>{money(breakdown.totalBeforeDiscount ?? breakdown.total + breakdown.coupon.discount)}</dd></div>
                         <div className="flex justify-between gap-3 text-emerald-800"><dt className="break-all">Rabatt ({breakdown.coupon.code})</dt><dd className="shrink-0">−{money(breakdown.coupon.discount)}</dd></div>
                       </>}
                       <div className="flex justify-between gap-3 border-t pt-3 text-base font-semibold"><dt>Totalt</dt><dd>{money(breakdown.total)}</dd></div>
                     </dl>
-                    {deliveryMethod === "shipping" && <p className="mt-3 text-xs text-gray-600">Frakten inkluderar cirka {breakdown.packagingGrams} g emballage.</p>}
+                    {deliveryMethod === "shipping" && <p className="mt-3 text-xs text-gray-600">Uppskattad paketvikt {breakdown.packedGrams} g, varav {breakdown.packagingGrams} g emballage.</p>}
+                    {breakdown.service === "PostNord Service Point" && <p className="mt-1 text-xs text-gray-600">Paketet hämtas hos ett PostNord-ombud.</p>}
                   </div> : <p className="mt-4 text-sm text-gray-600">Välj ”Beräkna pris” för att se material, avgifter och leverans innan du beställer.</p>}
                 </div>
                 <p className="px-1 text-sm text-gray-600">Behöver du hjälp med filerna? <a href="mailto:info@carls3d.se" className="font-medium text-emerald-800 underline underline-offset-2">Kontakta mig</a>.</p>

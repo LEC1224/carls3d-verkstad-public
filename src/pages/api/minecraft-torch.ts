@@ -3,19 +3,13 @@ import { prisma } from "../../lib/prisma";
 import fs from "fs";
 import path from "path";
 import { persistOrder } from "../../lib/persistOrder";
-import { parseCustomer, positiveQuantity, singleField } from "../../lib/orderValidation";
+import { confirmQuotedPrice, parseCustomer, positiveQuantity, singleField } from "../../lib/orderValidation";
 import { publicError } from "../../lib/requestErrors";
 import { MAX_TORCH_QUANTITY } from "../../lib/validation";
 import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
 import { applyFixedCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
-import {
-  MINECRAFT_TORCH_SHIPPING_COST,
-  priceBeforeCouponForDelivery,
-} from "../../lib/delivery";
-
-const BASE_PRICE = 100;
-const PRICE_PER_TORCH = 200;
+import { FIXED_PRODUCTS, quoteFixedProduct } from "../../lib/fixedProducts";
 
 function ensureUploadsDir(dir = "./uploads") {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -36,14 +30,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } = customer;
     const cleanQuantity = positiveQuantity(req.body?.quantity ?? 1, MAX_TORCH_QUANTITY, "antal facklor");
     const coupon = await requireValidCoupon(prisma, singleField(req.body?.couponCode, "rabattkod"));
-    const originalPrice = BASE_PRICE + cleanQuantity * PRICE_PER_TORCH;
-    const priceBeforeCoupon = priceBeforeCouponForDelivery(
-      originalPrice,
-      MINECRAFT_TORCH_SHIPPING_COST,
-      deliveryMethod
-    );
-    const discounted = applyFixedCoupon(priceBeforeCoupon, coupon, { startFee: BASE_PRICE, allowStartFeeRemoval: true });
+    const quote = quoteFixedProduct("minecraft-torch", cleanQuantity, deliveryMethod, cleanCountry, cleanPostalCode);
+    const discounted = applyFixedCoupon(quote.total, coupon, { startFee: quote.startFee, shipping: quote.delivery.shipping });
     const price = discounted.price;
+    confirmQuotedPrice(req.body?.expectedPrice, price);
     const { order } = await persistOrder(prisma, {
       ...customer, type: "minecraft-torch", price, discount: discounted.discount,
       couponCode: discounted.coupon?.code || null, status: "Ny",
@@ -73,7 +63,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           material: "PLA",
           color: "mix",
           copies: cleanQuantity,
-          gramsEach: 0,
+          gramsEach: FIXED_PRODUCTS["minecraft-torch"].filamentGrams,
         },
       ],
     });
@@ -95,17 +85,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       lines.push("Produkt:");
       lines.push(`- Väggmonterad Minecraft-fackla × ${cleanQuantity}`);
       lines.push("");
-      lines.push(`Startavgift: ${BASE_PRICE} kr`);
-      lines.push(`Styckpris: ${PRICE_PER_TORCH} kr`);
-      lines.push(
-        deliveryMethod === "pickup"
-          ? `Fraktavdrag: -${MINECRAFT_TORCH_SHIPPING_COST} kr`
-          : `Frakt (ingår i priset): ${MINECRAFT_TORCH_SHIPPING_COST} kr`
-      );
+      lines.push(`Startavgift: ${quote.startFee} kr`);
+      lines.push(`Styckpris: ${FIXED_PRODUCTS["minecraft-torch"].unitPrice} kr`);
+      lines.push(`${quote.delivery.service}: ${quote.delivery.shipping} kr`);
       if (discounted.coupon) {
         lines.push(`Rabattkod: ${discounted.coupon.code}`);
         lines.push(`Rabatt: -${discounted.discount} kr`);
-        lines.push(`Ordinarie total: ${originalPrice} kr`);
+        lines.push(`Ordinarie total: ${quote.total} kr`);
       }
       lines.push(`Totalt: ${price} kr`);
       fs.writeFileSync(path.join("./uploads", `${orderNumber}.txt`), lines.join("\n"), "utf8");
@@ -116,7 +102,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({ success: true, id: order.id, orderNumber, price });
   } catch (error) {
     console.error("API /minecraft-torch error:", error);
-    const response = publicError(error, "Något gick fel vid beställning. Mejla gärna info@carls3d.se så hjälper vi dig.");
-    return res.status(response.status).json({ error: response.error });
+    const { status, ...body } = publicError(error, "Något gick fel vid beställning. Mejla gärna info@carls3d.se så hjälper vi dig.");
+    return res.status(status).json(body);
   }
 }

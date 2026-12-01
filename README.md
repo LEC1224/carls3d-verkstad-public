@@ -55,10 +55,15 @@ Start from `.env.example`; do not commit `.env.local` or real credentials.
 | `DISCORD_WEBHOOK` | Optional Discord webhook; leave empty for local verification |
 | `START_FEE` | Standard-order start fee; default `50` kr |
 | `FILL_FACTOR` | Fill factor for the volume-based fallback estimate; default `0.25` |
-| `PACKAGING_GRAMS` | Packaging weight used for standard-order shipping; default `30` g |
 | `MIN_GRAMS_PER_FILE` | Minimum estimated weight per file; default `5` g |
 
 The `QUOTE_*` settings in `src/lib/estimation.ts` control the detailed estimator. The table lists code defaults, not a production site's configured overrides. Preserve existing business pricing when changing or deploying configuration.
+
+Postage uses PostNord's online prices effective 4 May 2026. Within Sweden, packed orders up to 2 kg use Home Small Prio and heavier parcels up to 20 kg use Service Point. Other Schengen countries use Tracked Letter up to 2 kg, with separate EU and non-EU rates. PostNord's size limits and domestic handling surcharges apply. The customer pays shipping rounded to the nearest whole krona. Pickup is free. [PostNord price lists](https://www.postnord.se/privat/priser-och-villkor/prislistor-privatkunder/)
+
+The parcel estimate uses each model's bounding box, its quantity, 10 mm of padding on each side, 450 g/m² for folded cardboard, 8 g/litre of cushioning in the remaining space and 12 g for tape and label. The product profiles use roughly 232 g of PLA for the lithophane cube and 257 g for the torch, plus an estimated 200 g and 165 g respectively for the light, cable and fittings.
+
+The published 2027 prices take effect at Swedish midnight on 1 January. Tracked Letter becomes available to Liechtenstein, Åland and the Canary Islands on that date. [PostNord parcel rates](https://api2.postnord.com/rest/customer/v2/ptm/file/download/0000.30263?disposition=inline) · [International letter rates](https://api2.postnord.com/rest/customer/v2/ptm/file/download/0000.30312?disposition=inline) · [Tracked Letter terms](https://api2.postnord.com/rest/customer/v2/ptm/file/download/5355.30317?disposition=inline)
 
 ## Verification before review
 
@@ -104,7 +109,7 @@ For optional extended numerical validation, run:
 node scripts/validate-estimation.cjs --baseline=6ef4919 --cases=100 --seed=20261106
 ```
 
-This deterministic check compares complete estimates and prices across 100 generated models with varied geometry, materials, and STL/OBJ encodings. The recorded local run matched all 100 estimates and all 100 prices exactly. It writes parameters and per-case results to `.cache/estimation-validation/report.json` and exits nonzero on a mismatch. It is separate from routine tests and uses synthetic files with fixed settings, without loading environment files or contacting services.
+This deterministic check compares print estimates and printing charges across 100 generated models with varied geometry, materials, and STL/OBJ encodings. It writes parameters and per-case results to `.cache/estimation-validation/report.json` and exits nonzero on a mismatch. Shipping tariffs have separate boundary tests.
 
 These commands are for local implementation and verification. Production deployment is a separate, explicitly authorized operation.
 

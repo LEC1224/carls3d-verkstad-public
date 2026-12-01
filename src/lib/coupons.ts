@@ -60,14 +60,15 @@ export function applyStandardCoupon<
 export function applyFixedCoupon(
   price: number,
   coupon: CouponInput | null,
-  options: { startFee?: number; allowStartFeeRemoval?: boolean } = {}
+  options: { startFee?: number; shipping?: number } = {}
 ) {
   if (!coupon) return { price, discount: 0, coupon: undefined as CouponDiscount | undefined };
 
-  const startFee = options.allowStartFeeRemoval && coupon.removeStartFee ? options.startFee || 0 : 0;
-  const afterStartFee = Math.max(0, price - startFee);
-  const overall = Math.round(afterStartFee * (coupon.overallPercent / 100));
-  const discount = Math.min(price, startFee + overall);
+  const startFee = coupon.removeStartFee ? options.startFee || 0 : 0;
+  const shipping = coupon.removeShipping ? options.shipping || 0 : 0;
+  const remaining = Math.max(0, price - startFee - shipping);
+  const overall = Math.round(remaining * (coupon.overallPercent / 100));
+  const discount = Math.min(price, startFee + shipping + overall);
   const totalAfterDiscount = Math.max(0, price - discount);
 
   return {
@@ -78,7 +79,7 @@ export function applyFixedCoupon(
       discount,
       totalBeforeDiscount: price,
       totalAfterDiscount,
-      parts: { overall, plastic: 0, startFee, extraFileFee: 0, shipping: 0 },
+      parts: { overall, plastic: 0, startFee, extraFileFee: 0, shipping },
     },
   };
 }

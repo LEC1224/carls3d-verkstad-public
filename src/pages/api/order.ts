@@ -7,9 +7,9 @@ import { logPriceCalculation } from "../../lib/priceCalculationLog";
 import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
 import { applyStandardCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
-import { applyDeliveryToBreakdown } from "../../lib/delivery";
+import { quoteDelivery } from "../../lib/delivery";
 import { prisma } from "../../lib/prisma";
-import { parseCustomer, parseItemsMeta, singleField } from "../../lib/orderValidation";
+import { confirmQuotedPrice, parseCustomer, parseItemsMeta, singleField } from "../../lib/orderValidation";
 import { RequestError, publicError } from "../../lib/requestErrors";
 import { parseUpload, uploadedFiles } from "../../lib/uploads";
 import { persistOrder } from "../../lib/persistOrder";
@@ -42,14 +42,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!/\.(stl|obj)$/i.test(name)) throw new RequestError(`Endast STL/OBJ: ${name}`);
       const item = meta[index];
       const estimate = estimateFromFile(file.filepath, item.material);
-      return { index, name, ...item, gramsEach: estimate.grams, estimate };
+      return { index, name, ...item, gramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
     });
-    const breakdown = applyStandardCoupon(
-      applyDeliveryToBreakdown(priceCartBreakdown(pricingEntries, upFiles.length), deliveryMethod), coupon
-    );
+    const delivery = quoteDelivery(pricingEntries, deliveryMethod, country, postalCode);
+    const breakdown = applyStandardCoupon(priceCartBreakdown(pricingEntries, upFiles.length, delivery), coupon);
     validatePriceBreakdown(breakdown);
     logPriceCalculation("order", pricingEntries, breakdown);
     const price = breakdown.total;
+    confirmQuotedPrice(fields.expectedPrice, price);
     const saved = await persistOrder(prisma, {
       ...customer, type: "standard", price,
       discount: breakdown.coupon?.discount || 0,
@@ -118,7 +118,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       lines.push(`Materialkostnad: ${breakdown.materialCost} kr`);
       lines.push(`Filavgift: ${breakdown.fileFee} kr`);
-      lines.push(`${deliveryMethod === "pickup" ? "Avhämtning" : "Frakt"}: ${breakdown.shipping} kr`);
+      lines.push(`${delivery.service}: ${breakdown.shipping} kr`);
       lines.push(`Totalt: ${price} kr`);
       const txtPath = path.join(uploadsDir, `${orderNumber}.txt`);
       fs.writeFileSync(txtPath, lines.join("\n"), "utf8");

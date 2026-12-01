@@ -35,12 +35,24 @@ it("uses pickup pricing and retains the server's order confirmation after submis
   await user.clear(screen.getByLabelText("Antal facklor"));
   await user.type(screen.getByLabelText("Antal facklor"), "2");
   expect(screen.queryByLabelText("Adress", { exact: true })).not.toBeInTheDocument();
-  expect(screen.getByText("440 kr")).toBeInTheDocument();
+  expect(screen.getByText("Totalt").nextElementSibling).toHaveTextContent("440 kr");
   await user.click(screen.getByRole("button", { name: "Skicka beställning" }));
   expect(await screen.findByText("SP-TEST-1")).toBeInTheDocument();
   const body = JSON.parse(fetchMock.mock.calls[0][1].body);
   expect(body).toMatchObject({ quantity: 2, deliveryMethod: "pickup", name: "Testkund" });
   expect(screen.queryByRole("button", { name: "Skicka beställning" })).not.toBeInTheDocument();
+});
+
+it("blocks an overweight Danish order and restores checkout when the quantity is reduced", async () => {
+  const user = userEvent.setup();
+  render(<FixedProductOrderForm product="minecraft-torch" initialTariff="2026" />);
+  await user.selectOptions(screen.getByLabelText("Land"), "DK");
+  fireEvent.change(screen.getByLabelText("Antal facklor"), { target: { value: "5" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("2 kg");
+  expect(screen.getByRole("button", { name: "Skicka beställning" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Antal facklor"), { target: { value: "1" } });
+  expect(screen.getByText("PostNord Tracked Letter").nextElementSibling).toHaveTextContent("218 kr");
+  expect(screen.getByRole("button", { name: "Skicka beställning" })).toBeEnabled();
 });
 
 it("locks the form immediately and sends only one request for repeated submissions", async () => {
@@ -65,7 +77,7 @@ it("does not display a stale coupon price after the delivery method changes", as
   await user.click(screen.getByRole("button", { name: "Tillämpa" }));
   await user.click(screen.getByRole("radio", { name: /Hämta hos mig/ }));
   await act(async () => pending.resolve(response({ price: 150, coupon: { code: "TEST" } })));
-  expect(screen.getByText("240 kr")).toBeInTheDocument();
+  expect(screen.getByText("Totalt").nextElementSibling).toHaveTextContent("240 kr");
   expect(screen.queryByText("150 kr")).not.toBeInTheDocument();
   expect(screen.queryByText(/Rabattkod TEST tillämpad/)).not.toBeInTheDocument();
 });

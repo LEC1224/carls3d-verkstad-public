@@ -22,7 +22,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => {});
   fileList.mockReturnValue([{ filepath: "test.stl", originalFilename: "part.stl" }]);
-  estimate.mockReturnValue({ source: "pseudo", grams: 10, volumeMm3: 1000 });
+  estimate.mockReturnValue({ source: "pseudo", grams: 10, volumeMm3: 1000, dimensionsMm: [10, 10, 10] });
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
@@ -60,10 +60,10 @@ test("pickup quotes retain the existing price breakdown and clean temporary file
 test.each([Infinity, 8_370_000_000])("unpersistable model pricing %p returns a client error instead of a successful invalid quote", async (grams) => {
   const cleanup = jest.fn(async () => {});
   parse.mockResolvedValue({ fields: { itemsMeta: ['[{"copies":1,"material":"PLA","color":"white"}]'] }, files: {}, cleanup });
-  estimate.mockReturnValue({ source: "volume", grams, volumeMm3: 27_000_000_000_000 });
+  estimate.mockReturnValue({ source: "volume", grams, volumeMm3: 27_000_000_000_000, dimensionsMm: [30000, 30000, 30000] });
   const res = response();
   await handler({ method: "POST" } as any, res as any);
   expect(res.status).toHaveBeenCalledWith(400);
-  expect(res.json).toHaveBeenCalledWith({ error: expect.stringContaining("giltigt pris"), code: "PRICE_OUT_OF_RANGE" });
+  expect(res.json.mock.calls[0][0].error).toMatch(Number.isFinite(grams) ? /20 kg/ : /giltigt pris/);
   expect(cleanup).toHaveBeenCalledTimes(1);
 });

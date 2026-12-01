@@ -15,7 +15,7 @@ jest.mock("../src/components/ModelPreview", () => ({
 
 const colors = [{ value: "white", label: "Vit", hex: "#ffffff" }];
 const breakdown = {
-  packagingGrams: 50, materialCost: 50, fileFee: 0, baseFee: 50, shipping: 60, total: 160,
+  packagingGrams: 50, packedGrams: 150, service: "PostNord Home Small Prio", materialCost: 50, fileFee: 0, baseFee: 50, shipping: 60, total: 160,
   items: [{ index: 0, name: "modell.stl", material: "PLA", color: "white", copies: 1, gramsEach: 100, perGram: 0.5, materialCost: 50 }],
 };
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
@@ -93,6 +93,21 @@ test("ignores a stale quote after edits, even if the aborted fetch still resolve
   await user.click(screen.getByRole("radio", { name: /Hämta hos mig/ }));
   expect(screen.getByRole("button", { name: "Skicka beställning" })).toBeDisabled();
   expect(screen.queryByText("210 kr")).not.toBeInTheDocument();
+});
+
+test("changing country clears the previous quote and requests the selected destination", async () => {
+  const user = userEvent.setup();
+  render(<OrderPage />);
+  expect(screen.getByLabelText("Land")).toHaveValue("SE");
+  expect(screen.getByLabelText("Landskod")).toHaveValue("+46");
+  await addModel(user);
+  await quote(user);
+  await user.selectOptions(screen.getByLabelText("Land"), "DK");
+  expect(screen.getByLabelText("Landskod")).toHaveValue("+45");
+  expect(screen.getByRole("button", { name: "Skicka beställning" })).toBeDisabled();
+  await quote(user);
+  const quotes = fetchMock.mock.calls.filter(([url]) => url === "/api/quote");
+  expect(quotes.map(([, { body }]) => body.getAll("country"))).toEqual([["SE"], ["DK"]]);
 });
 
 test("shows network errors without losing the model and can recalculate", async () => {
