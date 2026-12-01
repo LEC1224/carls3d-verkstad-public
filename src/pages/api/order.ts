@@ -16,6 +16,7 @@ import { persistOrder } from "../../lib/persistOrder";
 import { MAX_FILE_SIZE, MAX_MODEL_FILES, MAX_TOTAL_MODEL_SIZE } from "../../lib/validation";
 import { validateAvailableColors } from "../../lib/inventory";
 import { validatePriceBreakdown } from "../../lib/priceValidation";
+import { estimateOrderProfit } from "../../lib/orderProfit";
 
 export const config = { api: { bodyParser: false } };
 
@@ -50,6 +51,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     logPriceCalculation("order", pricingEntries, breakdown);
     const price = breakdown.total;
     confirmQuotedPrice(fields.expectedPrice, price);
+    const sellerEstimate = estimateOrderProfit(price, delivery, pricingEntries);
     const saved = await persistOrder(prisma, {
       ...customer, type: "standard", price,
       discount: breakdown.coupon?.discount || 0,
@@ -68,6 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       email,
       type: "standard",
       price,
+      sellerEstimate,
       discount: order.discount,
       couponCode: order.couponCode,
       deliveryMethod,

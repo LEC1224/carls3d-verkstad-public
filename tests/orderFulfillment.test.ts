@@ -40,8 +40,24 @@ test.each([
   const payload = (fulfillOrder as jest.Mock).mock.calls[0][0];
   expect(payload).toMatchObject({ id: 123, orderNumber: "SP-2026-000123-RELEASE", type, discount: 0, couponCode: null, deliveryMethod: "pickup" });
   expect(payload.price).toBe((persistOrder as jest.Mock).mock.calls[0][1].price);
+  expect(payload.sellerEstimate).toMatchObject({ postageSek: 0, deliveryService: "Avhämtning", estimatedProfitSek: expect.any(Number) });
+  expect(payload.sellerEstimate.filamentSek).toBeGreaterThan(0);
+  expect(payload.sellerEstimate.electricitySek).toBeGreaterThan(0);
+  expect(JSON.stringify(res.json.mock.calls)).not.toMatch(/sellerEstimate|estimatedProfit|filamentSek|electricitySek/);
   if (type === "standard") expect(payload.items[0]).toMatchObject({ filename: "saved-0-part.stl", copies: 3, purpose: "functional", material: "PLA", color: "white" });
   if (type === "lithophane") expect(payload.items).toHaveLength(4);
   if (type === "minecraft-torch") expect(payload.items[0]).toMatchObject({ copies: 2, token: "TORCH" });
   if (type !== "minecraft-torch") expect(cleanup).toHaveBeenCalledTimes(1);
+});
+
+test("overweight overseas orders and outdated prices cannot create orders or notifications", async () => {
+  const fields = { ...customer, deliveryMethod: "shipping", country: "DK", addressLine1: "Testvej 1", postalCode: "1050", city: "København" };
+  for (const [extra, expectedStatus] of [[{ quantity: 5 }, 400], [{ quantity: 1, expectedPrice: "240" }, 409], [{ quantity: 1, country: "GB" }, 400]] as const) {
+    const res = { status: jest.fn(), json: jest.fn() };
+    res.status.mockReturnValue(res);
+    await torch({ method: "POST", body: { ...fields, ...extra } } as any, res as any);
+    expect(res.status).toHaveBeenCalledWith(expectedStatus);
+  }
+  expect(persistOrder).not.toHaveBeenCalled();
+  expect(fulfillOrder).not.toHaveBeenCalled();
 });

@@ -1,3 +1,5 @@
+import { formatProfit, type SellerEstimate } from "./orderProfit";
+
 export interface NotifyItem {
   filename: string;
   token: string;
@@ -18,6 +20,7 @@ export interface OrderLike {
   discount?: number;
   couponCode?: string | null;
   deliveryMethod?: "shipping" | "pickup";
+  sellerEstimate?: SellerEstimate;
 
   // leverans
   addressLine1?: string;
@@ -86,7 +89,8 @@ export async function notifyOrder(order: OrderLike) {
           value: order.price != null ? `${order.price} kr` : "—",
           inline: true,
         },
-        { name: order.deliveryMethod === "pickup" ? "Avhämtning" : "Leverans", value: chunk(addressLines), inline: false },
+        ...(order.sellerEstimate ? [{ name: "Uppskattad vinst", value: formatProfit(order.sellerEstimate), inline: true }] : []),
+        { name: order.sellerEstimate?.deliveryService || (order.deliveryMethod === "pickup" ? "Avhämtning" : "Leverans"), value: chunk(addressLines), inline: false },
         { name: "Produkter", value: itemsValue, inline: false },
       ],
     },

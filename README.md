@@ -65,6 +65,14 @@ The parcel estimate uses each model's bounding box, its quantity, 10 mm of paddi
 
 The published 2027 prices take effect at Swedish midnight on 1 January. Tracked Letter becomes available to Liechtenstein, Åland and the Canary Islands on that date. [PostNord parcel rates](https://api2.postnord.com/rest/customer/v2/ptm/file/download/0000.30263?disposition=inline) · [International letter rates](https://api2.postnord.com/rest/customer/v2/ptm/file/download/0000.30312?disposition=inline) · [Tracked Letter terms](https://api2.postnord.com/rest/customer/v2/ptm/file/download/5355.30317?disposition=inline)
 
+### Seller's order estimate
+
+The private `order.json` manifest records `sellerEstimate.estimatedProfitSek` alongside filament, electricity and exact postage costs, packed weight and estimated print time. Profit uses the customer's total after discounts. The owner email and Discord notification show the estimate for new orders.
+
+PLA Basic and PETG Basic use the four-roll, 1 kg refill tier (€12.74 and €11.99 per kg). The 1 December 2026 snapshot also uses Bambu ABS (€16.99), ASA (€14.99) and TPU 95A HF (€20.99). The conversion adjusts the displayed German VAT to Swedish VAT and uses 11.232 SEK/EUR. Each material's invoiced SEK/kg can override its estimate in `.env.local`. [Bambu PLA Basic](https://eu.store.bambulab.com/products/pla-basic-filament) · [PETG Basic](https://eu.store.bambulab.com/products/petg-basic) · [ABS](https://eu.store.bambulab.com/products/abs-filament) · [ASA](https://eu.store.bambulab.com/products/asa-filament) · [TPU 95A HF](https://eu.store.bambulab.com/products/tpu-95a-hf) · [ECB reference rate](https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/11/20261130.pdf)
+
+Electricity defaults to an estimated 20 g of filament per print hour, 120 W average power and 2 kr/kWh. Set `PRINT_GRAMS_PER_HOUR`, `PRINTER_AVERAGE_WATTS` and `ELECTRICITY_SEK_PER_KWH` to measured workshop values.
+
 ## Verification before review
 
 ```powershell

@@ -1,4 +1,5 @@
 import { buildOrderEmail, orderEmailIdempotencyKey, sendOrderEmail, sendOrderEmails, OrderEmailOrder } from "../src/lib/orderEmail";
+import { estimateOrderProfit } from "../src/lib/orderProfit";
 
 const order: OrderEmailOrder = {
   id: 42, orderNumber: "SP-2026-000042-ÅSA", name: "Åsa <script>alert(1)</script>", email: "customer@example.com",
@@ -31,6 +32,15 @@ test("customer and owner get separate recipients and correct reply-to addresses"
   expect(customer.text).toContain("Totalt: 245 kr");
   expect(customer.text).toContain("Avhämtning");
   expect(customer.text).not.toContain("PostNord");
+});
+
+test("profit appears in both versions of the owner's email and stays out of the customer confirmation", () => {
+  const sellerEstimate = estimateOrderProfit(0, { service: "Avhämtning", postage: 0, shipping: 0, packagingGrams: 0, packedGrams: 0 }, []);
+  const withProfit = { ...order, sellerEstimate };
+  const owner = buildOrderEmail(withProfit, "owner");
+  expect(owner.html).toContain("Uppskattad vinst: 0,00 kr");
+  expect(owner.text).toContain("Uppskattad vinst: 0,00 kr");
+  expect(buildOrderEmail(withProfit, "customer")).toEqual(buildOrderEmail(order, "customer"));
 });
 
 test("shipping and discounted totals are included without claiming payment", () => {

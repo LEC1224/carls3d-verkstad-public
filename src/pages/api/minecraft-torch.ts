@@ -10,6 +10,7 @@ import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
 import { applyFixedCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
 import { FIXED_PRODUCTS, quoteFixedProduct } from "../../lib/fixedProducts";
+import { estimateOrderProfit } from "../../lib/orderProfit";
 
 function ensureUploadsDir(dir = "./uploads") {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -34,6 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const discounted = applyFixedCoupon(quote.total, coupon, { startFee: quote.startFee, shipping: quote.delivery.shipping });
     const price = discounted.price;
     confirmQuotedPrice(req.body?.expectedPrice, price);
+    const sellerEstimate = estimateOrderProfit(price, quote.delivery, [{ material: "PLA", gramsEach: FIXED_PRODUCTS["minecraft-torch"].filamentGrams, copies: cleanQuantity }]);
     const { order } = await persistOrder(prisma, {
       ...customer, type: "minecraft-torch", price, discount: discounted.discount,
       couponCode: discounted.coupon?.code || null, status: "Ny",
@@ -47,6 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       email: cleanEmail,
       type: "minecraft-torch",
       price,
+      sellerEstimate,
       discount: order.discount,
       couponCode: order.couponCode,
       deliveryMethod,

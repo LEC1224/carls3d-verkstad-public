@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import type { OrderLike } from "./notify";
 import { ALL_COLORS } from "./colors";
+import { formatProfit } from "./orderProfit";
 
 export type OrderEmailTarget = "customer" | "owner";
 export type OrderEmailOrder = OrderLike & { discount?: number; couponCode?: string | null };
@@ -90,6 +91,7 @@ export function buildOrderEmail(order: OrderEmailOrder, target: OrderEmailTarget
         `${order.postalCode || ""} ${order.city || ""}`.trim(), order.country].filter(Boolean) as string[];
   const items = itemLines(order);
   const money = `${new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 }).format(order.price!)} kr`;
+  const ownerProfit = target === "owner" && order.sellerEstimate ? "Uppskattad vinst: " + formatProfit(order.sellerEstimate) : "";
   const discount = order.discount && order.discount > 0
     ? `Rabatt: ${order.discount} kr${order.couponCode ? ` (${order.couponCode})` : ""}` : "";
   const closing = target === "customer"
@@ -97,12 +99,13 @@ export function buildOrderEmail(order: OrderEmailOrder, target: OrderEmailTarget
     : "Svara på det här mejlet för att kontakta kunden.";
   const contact = [`Namn: ${order.name || ""}`, `E-post: ${customerEmail}`, order.phone ? `Telefon: ${order.phone}` : ""].filter(Boolean);
   const text = [title, introduction, "", `Ordernummer: ${reference}`, "", "Beställning:", ...items.map((line) => `• ${line}`),
-    "", ...(discount ? [discount] : []), `Totalt: ${money}`, "", ...delivery, "", ...contact, "", closing, "", "Carl's 3D-verkstad", "https://carls3d.se"].join("\n");
+    "", ...(discount ? [discount] : []), `Totalt: ${money}`, ...(ownerProfit ? [ownerProfit] : []), "", ...delivery, "", ...contact, "", closing, "", "Carl's 3D-verkstad", "https://carls3d.se"].join("\n");
   const html = `<!doctype html><html lang="sv"><body style="font-family:Arial,sans-serif;color:#172033;line-height:1.6;margin:0;padding:24px;background:#f5f7fa"><main style="max-width:640px;margin:auto;background:white;padding:28px;border-radius:12px">
 <p style="color:#465a76">Carl's 3D-verkstad</p><h1>${title}</h1><p>${escapeHtml(introduction)}</p>
 <p><strong>Ordernummer:</strong> ${escapeHtml(reference)}</p><h2>Beställning</h2>
 <ul>${items.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>
 ${discount ? `<p>${escapeHtml(discount)}</p>` : ""}<p><strong>Totalt: ${escapeHtml(money)}</strong></p>
+${ownerProfit ? `<p>${escapeHtml(ownerProfit)}</p>` : ""}
 <h2>${order.deliveryMethod === "pickup" ? "Avhämtning" : "Leverans"}</h2><p>${delivery.map(escapeHtml).join("<br>")}</p>
 <p>${contact.map(escapeHtml).join("<br>")}</p><p>${closing}</p><p><a href="https://carls3d.se">carls3d.se</a></p></main></body></html>`;
   return {

@@ -4,7 +4,8 @@ import path from "path";
 import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
 import { applyFixedCoupon } from "../../lib/coupons";
 import { requireValidCoupon } from "../../lib/couponServer";
-import { quoteFixedProduct } from "../../lib/fixedProducts";
+import { FIXED_PRODUCTS, quoteFixedProduct } from "../../lib/fixedProducts";
+import { estimateOrderProfit } from "../../lib/orderProfit";
 import { prisma } from "../../lib/prisma";
 import { confirmQuotedPrice, parseCustomer, singleField } from "../../lib/orderValidation";
 import { RequestError, publicError } from "../../lib/requestErrors";
@@ -38,6 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const discounted = applyFixedCoupon(quote.total, coupon, { shipping: quote.delivery.shipping });
     const price = discounted.price;
     confirmQuotedPrice(fields.expectedPrice, price);
+    const sellerEstimate = estimateOrderProfit(price, quote.delivery, [{ material: "PLA", gramsEach: FIXED_PRODUCTS.lithophane.filamentGrams, copies: 1 }]);
     const { order, finalFiles } = await persistOrder(prisma, {
       ...customer, type: "lithophane", price, discount: discounted.discount,
       couponCode: discounted.coupon?.code || null, status: "Ny",
@@ -53,6 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       email,
       type: "lithophane",
       price,
+      sellerEstimate,
       discount: order.discount,
       couponCode: order.couponCode,
       deliveryMethod,
