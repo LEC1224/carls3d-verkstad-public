@@ -235,6 +235,8 @@ test("opens only one model preview at a time and removes it with its cart item",
 });
 
 test("refreshes expired inventory without losing files and requires a replacement color", async () => {
+  // jsdom has no layout or scrolling for the listbox's focused option.
+  HTMLElement.prototype.scrollIntoView = jest.fn();
   const user = userEvent.setup();
   render(<OrderPage />);
   await addModel(user);
@@ -244,13 +246,18 @@ test("refreshes expired inventory without losing files and requires a replacemen
   }, false));
   fetchMock.mockResolvedValueOnce(response([{ value: "red", label: "Röd", hex: "#ff0000" }]));
   await user.click(screen.getByRole("button", { name: "Beräkna pris" }));
-  await waitFor(() => expect(screen.getByLabelText("Färg")).toHaveValue(""));
+  await waitFor(() => expect(screen.getByLabelText("Färg")).toHaveTextContent("Välj färg"));
   expect(screen.getByRole("button", { name: "Ta bort modell.stl" })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: "Vit" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Beräkna pris" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Välj en tillgänglig färg");
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/quote")).toHaveLength(1);
-  await user.selectOptions(screen.getByLabelText("Färg"), "red");
+  screen.getByLabelText("Färg").focus();
+  await user.keyboard("{Enter}");
+  const red = screen.getByRole("option", { name: "Röd" });
+  expect(red.querySelector("span[aria-hidden]")).toHaveStyle({ backgroundColor: "#ff0000" });
+  expect(screen.queryByRole("option", { name: "Vit" })).not.toBeInTheDocument();
+  await user.keyboard("{Enter}");
   await quote(user);
 });
 
