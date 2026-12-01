@@ -8,7 +8,7 @@ const TEXTS: Record<string, string> = {
   TPU: "Flexibelt (gummi-likt). Packningar, skydd, dämpning.",
 };
 
-export default function MaterialInfo({ material }: { material: string }) {
+export default function MaterialInfo({ material, compact = false }: { material: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 16, top: 0, width: 256 });
   const ref = useRef<HTMLDivElement>(null);
@@ -64,7 +64,7 @@ export default function MaterialInfo({ material }: { material: string }) {
         ref={buttonRef}
         type="button"
         onClick={() => { if (!open) positionPanel(); setOpen((value) => !value); }}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border p-0 text-xs leading-none text-gray-600 hover:bg-gray-50"
+        className={`inline-flex shrink-0 items-center justify-center rounded-full border p-0 text-xs leading-none text-gray-600 hover:bg-gray-50 ${compact ? "h-5 w-5" : "h-8 w-8"}`}
         aria-label={`Info om ${mat}`}
         aria-expanded={open}
         aria-controls={panelId}

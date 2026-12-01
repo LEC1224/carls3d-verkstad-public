@@ -1,9 +1,8 @@
 import fs from "fs";
 import type { DimensionsMm } from "./delivery";
 import { RequestError } from "./requestErrors";
+import { openMesh, type Point3, type Triangle } from "./meshReader";
 
-type Point3 = { x: number; y: number; z: number };
-type Triangle = { a: Point3; b: Point3; c: Point3 };
 type Bounds = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number };
 type Segment2 = { x1: number; y1: number; x2: number; y2: number; length: number };
 type MeshData = { triangles: Triangle[]; triangleCount: number; bounds: Bounds; volumeMm3: number };
@@ -90,143 +89,21 @@ function expandBounds(bounds: Bounds, p: Point3) {
   if (p.z > bounds.maxZ) bounds.maxZ = p.z;
 }
 
-function isProbablyBinarySTL(buf: Buffer) {
-  if (buf.length < 84) return false;
-  const header = buf.slice(0, 80).toString("utf8");
-  if (/^\s*solid\b/i.test(header)) {
-    const tri = buf.readUInt32LE(80);
-    const expected = 84 + tri * 50;
-    return expected === buf.length;
-  }
-  return true;
-}
-
-function parseStlBinary(buf: Buffer): MeshData {
-  const bounds = makeEmptyBounds();
-  const triangles: Triangle[] = [];
-  if (buf.length < 84) return { triangles, triangleCount: 0, bounds: zeroBounds(), volumeMm3: 0 };
-  const triCount = buf.readUInt32LE(80);
-  if (84 + triCount * 50 !== buf.length) {
-    throw new RequestError("STL-filen är skadad eller ofullständig. Exportera modellen igen och försök på nytt.");
-  }
-  let off = 84;
-  let volumeMm3 = 0;
-  let triangleCount = 0;
-
-  for (let i = 0; i < triCount && off + 50 <= buf.length; i++) {
-    const a = { x: buf.readFloatLE(off + 12), y: buf.readFloatLE(off + 16), z: buf.readFloatLE(off + 20) };
-    const b = { x: buf.readFloatLE(off + 24), y: buf.readFloatLE(off + 28), z: buf.readFloatLE(off + 32) };
-    const c = { x: buf.readFloatLE(off + 36), y: buf.readFloatLE(off + 40), z: buf.readFloatLE(off + 44) };
-    validatePoint(a); validatePoint(b); validatePoint(c);
-    const tri = { a, b, c };
-    triangleCount++;
-    // Large meshes use the existing volume fallback, so retaining their triangles is unnecessary.
-    if (triCount <= MAX_TRIANGLES) triangles.push(tri);
-    expandBounds(bounds, a);
-    expandBounds(bounds, b);
-    expandBounds(bounds, c);
-    volumeMm3 += triSignedVolume(tri);
-    off += 50;
-  }
-
-  return { triangles, triangleCount, bounds: sanitizeBounds(bounds), volumeMm3: Math.abs(volumeMm3) };
-}
-
-function parseStlAscii(txt: string): MeshData {
-  const bounds = makeEmptyBounds();
-  const triangles: Triangle[] = [];
-  let volumeMm3 = 0;
-  let triangleCount = 0;
-  const verts: Point3[] = [];
-
-  for (const raw of txt.split(/\r?\n/)) {
-    const m = raw.trim().match(/^vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/);
-    if (!m) continue;
-    const p = { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) };
-    validatePoint(p);
-    verts.push(p);
-    if (verts.length === 3) {
-      const tri = { a: verts[0], b: verts[1], c: verts[2] };
-      triangleCount++;
-      if (triangleCount <= MAX_TRIANGLES) triangles.push(tri);
-      else if (triangleCount === Math.floor(MAX_TRIANGLES) + 1) triangles.length = 0;
-      expandBounds(bounds, tri.a);
-      expandBounds(bounds, tri.b);
-      expandBounds(bounds, tri.c);
-      volumeMm3 += triSignedVolume(tri);
-      verts.length = 0;
-    }
-  }
-
-  return { triangles, triangleCount, bounds: sanitizeBounds(bounds), volumeMm3: Math.abs(volumeMm3) };
-}
-
-function parseObj(txt: string): MeshData {
-  const bounds = makeEmptyBounds();
-  const triangles: Triangle[] = [];
-  const vs: Point3[] = [];
-  let volumeMm3 = 0;
-  let triangleCount = 0;
-
-  for (const raw of txt.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (/^v\s/.test(line)) {
-      const [, xs, ys, zs] = line.split(/\s+/);
-      const p = { x: Number(xs), y: Number(ys), z: Number(zs) };
-      validatePoint(p);
-      vs.push(p);
-      expandBounds(bounds, p);
-      continue;
-    }
-
-    if (!/^f\s/.test(line)) continue;
-    const parts = line.split(/\s+/).slice(1);
-    const idxs = parts.map((part) => {
-      const n = parseInt(part.split("/")[0], 10);
-      return n > 0 ? n - 1 : vs.length + n;
-    });
-
-    for (let i = 1; i + 1 < idxs.length; i++) {
-      const a = vs[idxs[0]];
-      const b = vs[idxs[i]];
-      const c = vs[idxs[i + 1]];
-      if (!a || !b || !c) continue;
-      const tri = { a, b, c };
-      triangleCount++;
-      if (triangleCount <= MAX_TRIANGLES) triangles.push(tri);
-      else if (triangleCount === Math.floor(MAX_TRIANGLES) + 1) triangles.length = 0;
-      volumeMm3 += triSignedVolume(tri);
-    }
-  }
-
-  return { triangles, triangleCount, bounds: sanitizeBounds(bounds), volumeMm3: Math.abs(volumeMm3) };
-}
-
-function zeroBounds(): Bounds {
-  return { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
-}
-
-function validatePoint(point: Point3) {
-  if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)) {
-    throw new RequestError("3D-filen innehåller ogiltiga koordinater. Exportera modellen igen och försök på nytt.");
-  }
-}
-
-function sanitizeBounds(bounds: Bounds) {
-  if (!Number.isFinite(bounds.minX)) return zeroBounds();
-  return bounds;
-}
-
 function readMesh(filePath: string): MeshData {
-  const buf = fs.readFileSync(filePath);
-  const lower = filePath.toLowerCase();
-  if (lower.endsWith(".stl")) {
-    return isProbablyBinarySTL(buf) ? parseStlBinary(buf) : parseStlAscii(buf.toString("utf8"));
-  }
-  if (lower.endsWith(".obj")) {
-    return parseObj(buf.toString("utf8"));
-  }
-  return { triangles: [], triangleCount: 0, bounds: zeroBounds(), volumeMm3: 0 };
+  const mesh = openMesh(filePath, fs.readFileSync(filePath));
+  const bounds = makeEmptyBounds();
+  const triangles: Triangle[] = [];
+  const retain = mesh.knownTriangleCount == null || mesh.knownTriangleCount <= MAX_TRIANGLES;
+  let triangleCount = 0;
+  let volumeMm3 = 0;
+  mesh.visit(triangle => {
+    triangleCount++;
+    volumeMm3 += triSignedVolume(triangle);
+    if (retain && triangleCount <= MAX_TRIANGLES) triangles.push(triangle);
+    else if (triangles.length) triangles.length = 0;
+  }, vertex => expandBounds(bounds, vertex));
+  const empty = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
+  return { triangles, triangleCount, volumeMm3: Math.abs(volumeMm3), bounds: Number.isFinite(bounds.minX) ? bounds : empty };
 }
 
 function estimateGridStep(bounds: Bounds, layerCount: number) {

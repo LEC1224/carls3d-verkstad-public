@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .model-list { container-type: inline-size; }
+  .model-row {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-areas: "thumb name actions" "fields fields fields";
+    align-items: center;
+    gap: .5rem .65rem;
+  }
+  .model-thumb {
+    @apply relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border border-slate-200 p-0 hover:border-emerald-500;
+    grid-area: thumb;
+    background: linear-gradient(145deg, #f8fafb, #e8eef0);
+  }
+  .model-thumb[aria-expanded="true"] { @apply border-emerald-600; }
+  .model-action { @apply grid h-8 w-8 place-items-center rounded-lg p-0 text-slate-500 disabled:opacity-40; }
+  .model-fields { @apply grid min-w-0 grid-cols-2 gap-2; grid-area: fields; }
+  .model-label { @apply block text-xs font-medium leading-4 text-slate-600; }
+  .model-control { @apply h-9 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-0 text-sm disabled:bg-gray-50; }
+
+  @container (min-width: 32rem) {
+    .model-row {
+      grid-template-columns: 5rem minmax(0, 1fr) auto;
+      grid-template-areas: "thumb name actions" "thumb fields fields";
+      gap: .125rem .875rem;
+    }
+    .model-fields { grid-template-columns: minmax(4.5rem, .8fr) minmax(5.5rem, 1.25fr) minmax(6.5rem, 1.2fr) 4rem; }
+  }
+}
+
 @layer base {
   :root { color-scheme: light; }
   html, body { min-height: 100%; }

@@ -7,6 +7,8 @@ import MaterialsInfo from "../components/MaterialsInfo";
 import DeliveryMethodSelector from "../components/DeliveryMethodSelector";
 import CustomerFields, { emptyCustomer, ShippingCountryField, syncCustomerForm, type CustomerDetails } from "../components/CustomerFields";
 import ModelPreview from "../components/ModelPreview";
+import ModelThumbnail from "../components/ModelThumbnail";
+import { CopyIcon, EnterFullScreenIcon, ExitFullScreenIcon, TrashIcon } from "@radix-ui/react-icons";
 import { postalArea, postNordTariff, trackedLetterRestriction, type DeliveryMethod } from "../lib/delivery";
 import { createRequestGate, formatFileSize, isValidCopies, validateModelCart } from "../lib/checkout";
 import { MAX_MODEL_COPIES, MAX_MODEL_FILES, SUPPORTED_MATERIALS } from "../lib/validation";
@@ -361,38 +363,52 @@ export default function OrderPage() {
                 </div>
                 <div className="rounded-2xl border bg-white p-4 shadow-sm sm:p-6">
                   <h2 className="mb-3 text-lg font-semibold">Dina objekt</h2>
-                  {!items.length ? <p className="text-sm text-gray-600">Inga filer tillagda ännu. Lägg till filer ovan.</p> : <div className="space-y-3">
-                    {items.map((item, index) => {
+                  {!items.length ? <p className="text-sm text-gray-600">Inga filer tillagda ännu. Lägg till filer ovan.</p> : <ul className="model-list divide-y divide-slate-200 border-y border-slate-200">
+                    {items.map(item => {
                       const materialPending = pendingMaterials.includes(item.id);
-                      return <div key={item.id} className="rounded-xl border p-3" aria-busy={materialPending}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="min-w-0 flex-1 basis-40"><p className="break-all font-medium">{item.file.name}</p><p className="text-xs text-gray-600">Objekt {index + 1} · {formatFileSize(item.file.size)}</p></div>
-                          <button type="button" onClick={() => duplicateItem(item.id)} disabled={materialPending} aria-label={"Duplicera " + item.file.name} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">Duplicera</button>
-                          <button type="button" onClick={() => removeItem(item.id)} aria-label={"Ta bort " + item.file.name} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">Ta bort</button>
+                      const color = item.availColors.find(option => option.value === item.color)?.hex ?? "#94a3b8";
+                      const previewOpen = previewId === item.id;
+                      const previewLabel = previewOpen ? "Stäng förhandsvisning" : "Visa modell i 3D";
+                      return <li key={item.id} className="py-3" aria-busy={materialPending}>
+                        <div className="model-row">
+                          <button type="button" className="model-thumb" aria-label={previewLabel} aria-describedby={item.id + "-filename"}
+                            title={previewLabel} aria-expanded={previewOpen} aria-controls={previewOpen ? item.id + "-preview" : undefined}
+                            onClick={() => setPreviewId(current => current === item.id ? null : item.id)}>
+                            <ModelThumbnail file={item.file} color={color} />
+                            <span className="absolute bottom-0.5 right-0.5 rounded bg-white/90 p-0.5 text-slate-600" aria-hidden="true">
+                              {previewOpen ? <ExitFullScreenIcon width={12} height={12} /> : <EnterFullScreenIcon width={12} height={12} />}
+                            </span>
+                          </button>
+                          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 [grid-area:name]">
+                            <span id={item.id + "-filename"} className="text-sm font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere]">{item.file.name}</span>
+                            <span className="whitespace-nowrap text-xs text-slate-500">{formatFileSize(item.file.size)}</span>
+                          </div>
+                          <div className="flex [grid-area:actions]">
+                            <button type="button" onClick={() => duplicateItem(item.id)} disabled={materialPending} aria-label={"Duplicera " + item.file.name} title="Duplicera" className="model-action hover:bg-slate-100"><CopyIcon width={17} height={17} /></button>
+                            <button type="button" onClick={() => removeItem(item.id)} aria-label={"Ta bort " + item.file.name} title="Ta bort" className="model-action hover:bg-red-50 hover:text-red-700"><TrashIcon width={18} height={18} /></button>
+                          </div>
+                          <div className="model-fields">
+                            <div className="min-w-0">
+                              <div className="mb-1 flex h-4 items-center"><label htmlFor={item.id + "-material"} className="model-label">Material</label><MaterialsInfo material={item.material} compact /></div>
+                              <select id={item.id + "-material"} value={item.material} disabled={materialPending} onChange={event => changeItemMaterial(item.id, event.target.value)} className="model-control">{materialOptions()}</select>
+                            </div>
+                            <ColorSelect id={item.id + "-color"} value={item.color} onChange={color => changeItem(item.id, { color })} options={item.availColors} disabled={materialPending} />
+                            <div className="min-w-0"><label htmlFor={item.id + "-purpose"} className="model-label mb-1">Användning</label>
+                              <select id={item.id + "-purpose"} value={item.purpose} onChange={event => changeItem(item.id, { purpose: event.target.value as CartItem["purpose"] })} className="model-control">
+                                <option value="general">Allmänt bruk</option>
+                                <option value="functional">Extra styrka</option>
+                              </select>
+                            </div>
+                            <div className="min-w-0"><label htmlFor={item.id + "-copies"} className="model-label mb-1">Kopior</label>
+                              <input id={item.id + "-copies"} type="number" inputMode="numeric" min={1} max={MAX_MODEL_COPIES} step={1} required value={item.copies} onChange={event => changeItem(item.id, { copies: event.target.value })} className="model-control" />
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                          <div><div className="mb-1 flex items-center text-sm font-medium"><label htmlFor={item.id + "-material"}>Material</label><MaterialsInfo material={item.material} /></div>
-                            <select id={item.id + "-material"} value={item.material} disabled={materialPending} onChange={(event) => changeItemMaterial(item.id, event.target.value)} className={inputClass}>{materialOptions()}</select>
-                          </div>
-                          <ColorSelect id={item.id + "-color"} value={item.color} onChange={(color) => changeItem(item.id, { color })} options={item.availColors} disabled={materialPending} />
-                          <div><label htmlFor={item.id + "-purpose"} className="mb-1 block text-sm font-medium">Användning</label>
-                            <select id={item.id + "-purpose"} value={item.purpose} onChange={(event) => changeItem(item.id, { purpose: event.target.value as CartItem["purpose"] })} className={inputClass}>
-                              <option value="general">Dekoration / allmänt bruk</option>
-                              <option value="functional">Funktionell del / extra styrka</option>
-                            </select>
-                          </div>
-                          <div><label htmlFor={item.id + "-copies"} className="mb-1 block text-sm font-medium">Kopior</label>
-                            <input id={item.id + "-copies"} type="number" inputMode="numeric" min={1} max={MAX_MODEL_COPIES} step={1} required value={item.copies} onChange={(event) => changeItem(item.id, { copies: event.target.value })} className={inputClass} />
-                          </div>
-                        </div>
-                        <button type="button" className="mt-3 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50" aria-expanded={previewId === item.id} aria-controls={item.id + "-preview"} onClick={() => setPreviewId((current) => current === item.id ? null : item.id)}>
-                          {previewId === item.id ? "Stäng förhandsvisning" : "Visa modell i 3D"}
-                        </button>
-                        {previewId === item.id && <div id={item.id + "-preview"}><ModelPreview key={item.id} file={item.file} color={item.availColors.find((color) => color.value === item.color)?.hex} /></div>}
+                        {previewOpen && <div id={item.id + "-preview"}><ModelPreview file={item.file} color={color} /></div>}
                         {materialPending && <p role="status" className="mt-2 text-sm text-gray-600">Hämtar färger…</p>}
-                      </div>;
+                      </li>;
                     })}
-                  </div>}
+                  </ul>}
                   <h2 className="mb-3 mt-6 text-lg font-semibold">2. Beräkna pris</h2>
                   <DeliveryMethodSelector value={deliveryMethod} onChange={(value) => {
                     setCustomer(syncCustomerForm(formRef.current!, customer));
