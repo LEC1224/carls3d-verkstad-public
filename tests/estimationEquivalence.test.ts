@@ -30,7 +30,10 @@ test.each(baseline.cases)("$name mesh keeps the original complete estimate, incl
   const result = execFileSync(process.execPath, [path.resolve(__dirname, "../scripts/benchmark-estimation.cjs"), "--estimate-file", filename], {
     encoding: "utf8", env: { ...process.env, ...settings }, timeout: 15000,
   });
-  const { filamentGrams, ...estimate } = JSON.parse(result);
+  const { modelGrams, supportGrams, buildDirection, filamentGrams, ...estimate } = JSON.parse(result);
+  expect(supportGrams).toBe(0);
+  expect(buildDirection).toEqual({ x: 0, y: 0, z: 1 });
+  expect(modelGrams).toBe(filamentGrams);
   expect(Math.max(filamentGrams, Number(settings.MIN_GRAMS_PER_FILE))).toBe(expected.grams);
   expect(estimate).toEqual({ ...expected, dimensionsMm: dimensions });
 });

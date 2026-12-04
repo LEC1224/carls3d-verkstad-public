@@ -1,6 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import path from "path";
-import { estimateFromFile } from "../../lib/estimation";
+import { estimateCartEntries } from "../../lib/modelCart";
 import { priceCartBreakdown } from "../../lib/pricing";
 import { logPriceCalculation } from "../../lib/priceCalculationLog";
 import { applyStandardCoupon } from "../../lib/coupons";
@@ -33,13 +32,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const meta = parseItemsMeta(fields.itemsMeta, upFiles.length);
     await validateAvailableColors(prisma, meta);
     const coupon = await requireValidCoupon(prisma, singleField(fields.couponCode, "rabattkod"));
-    const entries = upFiles.map((file, index) => {
-      const name = file.originalFilename || path.basename(file.filepath);
-      if (!/\.(stl|obj)$/i.test(name)) throw new RequestError(`Endast STL/OBJ: ${name}`);
-      const item = meta[index];
-      const estimate = estimateFromFile(file.filepath, item.material);
-      return { index, name, ...item, gramsEach: estimate.filamentGrams, billableGramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
-    });
+    const entries = estimateCartEntries(upFiles, meta);
     const delivery = quoteDelivery(entries, deliveryMethod, country, singleField(fields.postalCode, "postnummer"));
     const breakdown = applyStandardCoupon(priceCartBreakdown(entries, upFiles.length, delivery), coupon);
     validatePriceBreakdown(breakdown);

@@ -10,7 +10,7 @@ import ModelPreview from "../components/ModelPreview";
 import ModelThumbnail from "../components/ModelThumbnail";
 import { CopyIcon, EnterFullScreenIcon, ExitFullScreenIcon, TrashIcon } from "@radix-ui/react-icons";
 import { postalArea, postNordTariff, trackedLetterRestriction, type DeliveryMethod } from "../lib/delivery";
-import { createRequestGate, formatFileSize, isValidCopies, validateModelCart } from "../lib/checkout";
+import { createRequestGate, formatFileSize, formatSupportEstimate, isValidCopies, validateModelCart } from "../lib/checkout";
 import { MAX_MODEL_COPIES, MAX_MODEL_FILES, SUPPORTED_MATERIALS } from "../lib/validation";
 import { CheckoutRequestTimeoutError, fetchCheckoutJson } from "../lib/checkoutRequest";
 
@@ -19,7 +19,7 @@ type Breakdown = {
   shipping: number; service: string; packedGrams: number; total: number; totalBeforeDiscount?: number;
   coupon?: { code: string; discount: number };
   items: Array<{ index: number; name: string; material: string; color: string; copies: number;
-    gramsEach: number; billableGramsEach: number; perGram: number; materialCost: number }>;
+    gramsEach: number; supportGramsEach: number | null; billableGramsEach: number; perGram: number; materialCost: number }>;
 };
 type CartItem = { id: string; file: File; material: string; color: string; copies: string; purpose: "general" | "functional"; availColors: ColorOption[] };
 type Confirmation = { orderNumber: string; email: string; deliveryMethod: DeliveryMethod; breakdown: Breakdown };
@@ -450,6 +450,7 @@ export default function OrderPage() {
                         <p className="break-all font-medium">{item.name}</p>
                         <p className="mt-1 text-gray-600">{item.material} / {items[item.index]?.availColors.find((color) => color.value === item.color)?.label || item.color} × {item.copies}</p>
                         <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-gray-600"><span>Debiterad vikt {item.billableGramsEach} g/st · {money(item.perGram)}/g</span><span>{money(item.materialCost)}</span></div>
+                        <p className="mt-1 text-xs text-gray-600">{formatSupportEstimate(item.supportGramsEach)}</p>
                       </li>)}
                     </ul>
                     <dl className="mt-4 space-y-2">

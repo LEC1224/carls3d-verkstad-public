@@ -1,16 +1,15 @@
 import fs from "fs";
 import type { DimensionsMm } from "./delivery";
 import { RequestError } from "./requestErrors";
-import { openMesh, type Point3, type Triangle } from "./meshReader";
+import { openMesh, cross, dot, type Bounds, type Point3, type Triangle, type VisitTriangles } from "./meshReader";
+import { estimateSupport } from "./supportEstimation";
 
-type Bounds = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number };
 type Segment2 = { x1: number; y1: number; x2: number; y2: number; length: number };
-type MeshData = { triangles: Triangle[]; triangleCount: number; bounds: Bounds; volumeMm3: number };
+type MeshData = { triangles: Triangle[]; triangleCount: number; bounds: Bounds; volumeMm3: number; visitTriangles: VisitTriangles };
 
-export type VolumeResult = {
+type ModelEstimate = {
   volumeMm3: number;
-  grams: number;
-  filamentGrams: number;
+  modelGrams: number;
   source: "pseudo" | "volume";
   fallbackReason?: string;
   layerCount?: number;
@@ -24,6 +23,14 @@ export type VolumeResult = {
   infillVolumeMm3?: number;
   shellFactor?: number;
   solidFactor?: number;
+};
+
+export type VolumeResult = ModelEstimate & {
+  dimensionsMm: DimensionsMm;
+  grams: number; // Billable per copy, after applying the minimum.
+  filamentGrams: number; // Physical consumption including removable support.
+  supportGrams: number | null;
+  buildDirection: Point3 | null;
 };
 
 const DEFAULT_FILL_FACTOR = Number(process.env.FILL_FACTOR || "0.25");
@@ -48,18 +55,6 @@ const DENSITY_G_CM3: Record<string, number> = {
   ASA: 1.07,
   TPU: 1.21,
 };
-
-function dot(a: Point3, b: Point3) {
-  return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-function cross(a: Point3, b: Point3): Point3 {
-  return {
-    x: a.y * b.z - a.z * b.y,
-    y: a.z * b.x - a.x * b.z,
-    z: a.x * b.y - a.y * b.x,
-  };
-}
 
 function triSignedVolume(tri: Triangle) {
   return dot(tri.a, cross(tri.b, tri.c)) / 6.0;
@@ -103,7 +98,9 @@ function readMesh(filePath: string): MeshData {
     else if (triangles.length) triangles.length = 0;
   }, vertex => expandBounds(bounds, vertex));
   const empty = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
-  return { triangles, triangleCount, volumeMm3: Math.abs(volumeMm3), bounds: Number.isFinite(bounds.minX) ? bounds : empty };
+  // Large meshes can still be projected for support directly from their source bytes.
+  const visitTriangles: VisitTriangles = triangles.length ? emit => triangles.forEach(emit) : mesh.visit;
+  return { triangles, triangleCount, visitTriangles, volumeMm3: Math.abs(volumeMm3), bounds: Number.isFinite(bounds.minX) ? bounds : empty };
 }
 
 function estimateGridStep(bounds: Bounds, layerCount: number) {
@@ -249,25 +246,19 @@ function erodeMask(src: Uint8Array, nx: number, ny: number, iterations: number) 
   return current;
 }
 
-function estimateVolumeFallback(mesh: MeshData, material: string, fallbackReason: string): VolumeResult {
-  const mat = (material || "PLA").toUpperCase();
-  const density = DENSITY_G_CM3[mat] ?? DENSITY_G_CM3.PLA;
+function estimateVolumeFallback(mesh: MeshData, density: number, fallbackReason: string): ModelEstimate {
   const gramsSolid = (mesh.volumeMm3 / 1000.0) * density;
-  const filamentGrams = gramsSolid * DEFAULT_FILL_FACTOR;
-  const grams = Math.max(filamentGrams, MIN_GRAMS_PER_FILE);
-
   return {
     volumeMm3: mesh.volumeMm3,
-    grams,
-    filamentGrams: filamentGrams > 0 ? filamentGrams : grams,
+    modelGrams: gramsSolid * DEFAULT_FILL_FACTOR,
     source: "volume",
     fallbackReason,
     infillDensity: DEFAULT_FILL_FACTOR,
   };
 }
 
-function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | null {
-  if (mesh.triangleCount > MAX_TRIANGLES) return estimateVolumeFallback(mesh, material, "pseudo_skipped_too_many_triangles");
+function estimatePseudoSlice(mesh: MeshData, density: number): ModelEstimate | null {
+  if (mesh.triangleCount > MAX_TRIANGLES) return estimateVolumeFallback(mesh, density, "pseudo_skipped_too_many_triangles");
   if (mesh.triangles.length === 0) return null;
   const height = mesh.bounds.maxZ - mesh.bounds.minZ;
   if (height <= 0) return null;
@@ -278,8 +269,8 @@ function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | n
   const depth = Math.max(mesh.bounds.maxY - mesh.bounds.minY, xyStep);
   const nx = Math.max(1, Math.ceil(width / xyStep));
   const ny = Math.max(1, Math.ceil(depth / xyStep));
-  if (layerCount > MAX_LAYER_COUNT) return estimateVolumeFallback(mesh, material, "pseudo_skipped_too_many_layers");
-  if (nx * ny > MAX_LAYER_CELLS) return estimateVolumeFallback(mesh, material, "pseudo_skipped_grid_too_dense");
+  if (layerCount > MAX_LAYER_COUNT) return estimateVolumeFallback(mesh, density, "pseudo_skipped_too_many_layers");
+  if (nx * ny > MAX_LAYER_CELLS) return estimateVolumeFallback(mesh, density, "pseudo_skipped_grid_too_dense");
   const erosionSteps = Math.max(1, Math.round((DEFAULT_WALL_COUNT * DEFAULT_LINE_WIDTH_MM) / xyStep));
 
   const occupancies: Uint8Array[] = [];
@@ -323,14 +314,9 @@ function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | n
   shellVolumeMm3 *= DEFAULT_SHELL_FACTOR;
   solidVolumeMm3 *= DEFAULT_SOLID_FACTOR;
   const pseudoVolumeMm3 = shellVolumeMm3 + solidVolumeMm3 + infillVolumeMm3;
-  const density = DENSITY_G_CM3[(material || "PLA").toUpperCase()] ?? DENSITY_G_CM3.PLA;
-  const filamentGrams = (pseudoVolumeMm3 / 1000.0) * density;
-  const grams = Math.max(filamentGrams, MIN_GRAMS_PER_FILE);
-
   return {
     volumeMm3: mesh.volumeMm3,
-    grams,
-    filamentGrams: filamentGrams > 0 ? filamentGrams : grams,
+    modelGrams: (pseudoVolumeMm3 / 1000.0) * density,
     source: "pseudo",
     layerCount,
     layerHeight: DEFAULT_LAYER_HEIGHT_MM,
@@ -346,18 +332,30 @@ function estimatePseudoSlice(mesh: MeshData, material: string): VolumeResult | n
   };
 }
 
-export function estimateFromFile(filePath: string, material: string): VolumeResult & { dimensionsMm: DimensionsMm } {
+export function estimateFromFile(filePath: string, material: string): VolumeResult {
   const mesh = readMesh(filePath);
   if (!mesh.triangleCount || !Number.isFinite(mesh.volumeMm3)) {
     throw new RequestError("Kunde inte läsa någon giltig 3D-modell ur filen. Exportera den som STL eller OBJ och försök igen.");
   }
   const { minX, minY, minZ, maxX, maxY, maxZ } = mesh.bounds;
   const dimensionsMm: DimensionsMm = [maxX - minX, maxY - minY, maxZ - minZ];
+  const density = DENSITY_G_CM3[(material || "PLA").toUpperCase()] ?? DENSITY_G_CM3.PLA;
+  let model: ModelEstimate | null = null;
   try {
-    const pseudo = estimatePseudoSlice(mesh, material);
-    if (pseudo) return { ...pseudo, dimensionsMm };
+    model = estimatePseudoSlice(mesh, density);
   } catch (error) {
     console.error("Pseudo slicer failed, falling back to volume estimate:", error);
   }
-  return { ...estimateVolumeFallback(mesh, material, "pseudo_slicer_failed"), dimensionsMm };
+  model ??= estimateVolumeFallback(mesh, density, "pseudo_slicer_failed");
+  let support: ReturnType<typeof estimateSupport> = null;
+  try {
+    support = estimateSupport(mesh.visitTriangles, mesh.bounds, DEFAULT_LAYER_HEIGHT_MM, DEFAULT_LINE_WIDTH_MM);
+  } catch (error) {
+    console.error("Could not estimate support for the model:", error);
+  }
+  const supportGrams = support ? support.volumeMm3 / 1000 * density : null;
+  const modelGrams = model.modelGrams <= 0 ? MIN_GRAMS_PER_FILE : model.modelGrams;
+  const filamentGrams = modelGrams + (supportGrams ?? 0);
+  return { ...model, dimensionsMm, modelGrams, supportGrams, buildDirection: support?.up ?? null,
+    filamentGrams, grams: Math.max(filamentGrams, MIN_GRAMS_PER_FILE) };
 }

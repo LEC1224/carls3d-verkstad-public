@@ -1,7 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import fs from "fs";
 import path from "path";
-import { estimateFromFile } from "../../lib/estimation";
+import { estimateCartEntries } from "../../lib/modelCart";
+import { formatSupportEstimate } from "../../lib/checkout";
 import { priceCartBreakdown } from "../../lib/pricing";
 import { logPriceCalculation } from "../../lib/priceCalculationLog";
 import { fulfillOrder as notifyOrder } from "../../lib/orderWorkflow";
@@ -38,13 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const meta = parseItemsMeta(fields.itemsMeta, upFiles.length);
     await validateAvailableColors(prisma, meta);
     const coupon = await requireValidCoupon(prisma, singleField(fields.couponCode, "rabattkod"));
-    const pricingEntries = upFiles.map((file, index) => {
-      const name = file.originalFilename || path.basename(file.filepath);
-      if (!/\.(stl|obj)$/i.test(name)) throw new RequestError(`Endast STL/OBJ: ${name}`);
-      const item = meta[index];
-      const estimate = estimateFromFile(file.filepath, item.material);
-      return { index, name, ...item, gramsEach: estimate.filamentGrams, billableGramsEach: estimate.grams, dimensionsMm: estimate.dimensionsMm, estimate };
-    });
+    const pricingEntries = estimateCartEntries(upFiles, meta);
     const delivery = quoteDelivery(pricingEntries, deliveryMethod, country, postalCode);
     const breakdown = applyStandardCoupon(priceCartBreakdown(pricingEntries, upFiles.length, delivery), coupon);
     validatePriceBreakdown(breakdown);
@@ -88,6 +83,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         copies: f.meta.copies,
         purpose: f.meta.purpose,
         gramsEach: Math.round(f.meta.gramsEach),
+        supportGramsEach: f.meta.supportGramsEach,
       })),
     });
 
@@ -110,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         lines.push(
           `- ${f.token}  ${f.filename}  —  ${f.meta.material}/${f.meta.color} × ${f.meta.copies}  (~${Math.round(
             f.meta.gramsEach
-          )} g/ea)`
+          )} g modell/st). ${formatSupportEstimate(f.meta.supportGramsEach)}`
         );
       }
       lines.push("");

@@ -17,7 +17,7 @@ jest.mock("../src/components/ModelPreview", () => ({
 const colors = [{ value: "white", label: "Vit", hex: "#ffffff" }];
 const breakdown = {
   packagingGrams: 50, packedGrams: 150, service: "PostNord Home Small Prio", materialCost: 50, fileFee: 0, baseFee: 50, shipping: 60, total: 160,
-  items: [{ index: 0, name: "modell.stl", material: "PLA", color: "white", copies: 1, gramsEach: 100, billableGramsEach: 100, perGram: 0.5, materialCost: 50 }],
+  items: [{ index: 0, name: "modell.stl", material: "PLA", color: "white", copies: 1, gramsEach: 100, supportGramsEach: 0, billableGramsEach: 100, perGram: 0.5, materialCost: 50 }],
 };
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
 function deferred<T>() {
@@ -56,6 +56,18 @@ async function pickupDetails(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("E-post"), "anna@example.test");
   await user.type(screen.getByLabelText("Telefon"), "0701234567");
 }
+
+test("the estimate identifies self-supporting models and included support per copy", async () => {
+  const user = userEvent.setup();
+  render(<OrderPage />);
+  await addModel(user);
+  await quote(user);
+  expect(screen.getByText("Beräknas kunna skrivas ut utan stöd.")).toBeVisible();
+  fetchMock.mockResolvedValueOnce(response({ breakdown: { ...breakdown,
+    items: [{ ...breakdown.items[0], gramsEach: 97.6, supportGramsEach: 2.4 }] } }));
+  await quote(user);
+  expect(await screen.findByText("Stödmaterial ingår · 2,4 g/st")).toBeVisible();
+});
 
 test("rejects unsupported and empty files without uploading them", async () => {
   render(<OrderPage />);

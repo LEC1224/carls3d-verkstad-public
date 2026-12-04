@@ -55,9 +55,13 @@ Start from `.env.example`; do not commit `.env.local` or real credentials.
 | `DISCORD_WEBHOOK` | Optional Discord webhook; leave empty for local verification |
 | `START_FEE` | Standard-order start fee; default `50` kr |
 | `FILL_FACTOR` | Fill factor for the volume-based fallback estimate; default `0.25` |
-| `MIN_GRAMS_PER_FILE` | Minimum billable weight per copy (default `5` g). Shipping and seller costs use the physical filament estimate. A model with no measurable volume falls back to this minimum. |
+| `MIN_GRAMS_PER_FILE` | Minimum billable weight per copy (default `5` g), applied to the combined model and support filament. A model with no measurable volume falls back to this minimum. |
 
 The `QUOTE_*` settings in `src/lib/estimation.ts` control the detailed estimator. The table lists code defaults, not a production site's configured overrides. Preserve existing business pricing when changing or deploying configuration.
+
+Each STL or OBJ gets its own support estimate. The calculator tests both ends of the three file axes and up to eight face directions ranked by surface area. It prefers placements that fit the P1S, have a stable first layer and use the least support. It measures the clearance under shallow overhangs (up to 30° from horizontal) and tips that start in midair, stopping at the plate or the model below. Sparse support and two denser layers at each model contact approximate the workshop's automatic support profile. When a mesh has insufficient readable cross-sections, the quote identifies its support estimate as unavailable.
+
+Material charges and the seller's filament and electricity estimates include supports for every copy. Parcel weight uses the finished models and packaging.
 
 Postage uses PostNord's online prices effective 4 May 2026. Within Sweden, packed orders up to 2 kg use Home Small Prio and heavier parcels up to 20 kg use Service Point. Other Schengen countries use Tracked Letter up to 2 kg, with separate EU and non-EU rates. PostNord's size limits and domestic handling surcharges apply. The customer pays shipping rounded to the nearest whole krona. Pickup is free. [PostNord price lists](https://www.postnord.se/privat/priser-och-villkor/prislistor-privatkunder/)
 
@@ -117,7 +121,7 @@ For optional extended numerical validation, run:
 node scripts/validate-estimation.cjs --baseline=6ef4919 --cases=100 --seed=20261106
 ```
 
-This deterministic check compares print estimates and printing charges across 100 generated models with varied geometry, materials, and STL/OBJ encodings. It writes parameters and per-case results to `.cache/estimation-validation/report.json` and exits nonzero on a mismatch. Shipping tariffs have separate boundary tests.
+This deterministic check compares model estimates and charges across 100 generated models with varied geometry, materials, and STL/OBJ encodings. For baselines predating support estimation it compares the model material on its own and checks the new combined charge separately. It writes parameters and per-case results to `.cache/estimation-validation/report.json` and exits nonzero on a mismatch. Shipping tariffs have separate boundary tests.
 
 These commands are for local implementation and verification. Production deployment is a separate, explicitly authorized operation.
 

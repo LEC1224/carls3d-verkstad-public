@@ -32,6 +32,13 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MB`;
 }
 
+export function formatSupportEstimate(grams: number | null): string {
+  if (grams == null) return "Stödbehovet kunde inte bedömas. Endast modellens material har prissatts.";
+  if (grams === 0) return "Beräknas kunna skrivas ut utan stöd.";
+  const weight = grams < 0.1 ? "under 0,1" : grams.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
+  return `Stödmaterial ingår · ${weight} g/st`;
+}
+
 /** Requests can finish after the user edits the cart; only the latest one may publish. */
 export function createRequestGate() {
   let revision = 0;

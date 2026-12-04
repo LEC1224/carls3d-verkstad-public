@@ -6,6 +6,7 @@ const Module = require('module');
 const ts = require('typescript');
 const { execFileSync } = require('child_process');
 const { isDeepStrictEqual } = require('util');
+const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, '.cache', 'estimation-validation');
 const option = (name, fallback) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -144,16 +145,26 @@ for(let index=0;index<caseCount;index++) {
   writeMesh(filename,fixture.triangles,fixture.format);
   const before=baselineEstimator.estimateFromFile(filename,fixture.material);
   const after=currentEstimator.estimateFromFile(filename,fixture.material);
-  const entries=(estimate)=>[{index:0,name:path.basename(filename),material:fixture.material,color:'white',copies:fixture.copies,gramsEach:estimate.filamentGrams ?? estimate.grams,billableGramsEach:estimate.grams,dimensionsMm:after.dimensionsMm}];
-  const beforePrice=baselinePricing.priceCartBreakdown(entries(before),1);
-  // Compare printing charges independently of the delivery tariff in either revision.
+  const entries=(estimate)=>[{index:0,name:path.basename(filename),material:fixture.material,color:'white',copies:fixture.copies,
+    gramsEach:estimate.modelGrams ?? estimate.filamentGrams ?? estimate.grams,supportGramsEach:estimate.supportGrams,
+    billableGramsEach:estimate.grams,dimensionsMm:after.dimensionsMm}];
   const pickup = require('../src/lib/delivery.ts').quoteDelivery([], 'pickup', '');
+  const beforePrice=baselinePricing.priceCartBreakdown(entries(before),1,pickup);
   const afterPrice=currentPricing.priceCartBreakdown(entries(after),1,pickup);
+  const physicalGrams=after.modelGrams+(after.supportGrams ?? 0);
+  const minimum=Number(process.env.MIN_GRAMS_PER_FILE);
+  assert.equal(after.filamentGrams,physicalGrams);
+  assert.equal(after.grams,Math.max(minimum,physicalGrams));
+  assert.equal(afterPrice.materialCost,Math.round(after.grams*afterPrice.items[0].perGram)*fixture.copies);
+  // Historical versions only estimated the model. Compare their original fields
+  // and charges separately from the intentionally added support material.
+  const comparable='supportGrams' in before ? after : { ...after, grams:Math.max(minimum,after.modelGrams), filamentGrams:after.modelGrams, supportGrams:0 };
+  const comparablePrice=currentPricing.priceCartBreakdown(entries(comparable),1,pickup);
   const {triangles,...parameters}=fixture;
-  const printEstimate=Object.fromEntries(Object.keys(before).map(key=>[key,after[key]]));
+  const printEstimate=Object.fromEntries(Object.keys(before).map(key=>[key,comparable[key]]));
   const printCharges = ({materialCost,baseFee,fileFee,items}) => ({materialCost,baseFee,fileFee,
     items:items.map(item=>({perGram:item.perGram,materialCost:item.materialCost,billableGrams:item.billableGramsEach ?? item.gramsEach}))});
-  results.push({index:index+1,...parameters,triangles:triangles.length,identicalEstimate:isDeepStrictEqual(before,printEstimate),identicalPrice:isDeepStrictEqual(printCharges(beforePrice),printCharges(afterPrice)),numericDifferences:numericDifferences(before,after),before,after,beforePrice,afterPrice});
+  results.push({index:index+1,...parameters,triangles:triangles.length,identicalEstimate:isDeepStrictEqual(before,printEstimate),identicalPrice:isDeepStrictEqual(printCharges(beforePrice),printCharges(comparablePrice)),numericDifferences:numericDifferences(before,printEstimate),before,after,beforePrice,afterPrice});
   if((index+1)%10===0 || index+1===caseCount) console.log(`Validated ${index+1}/${caseCount}: ${results.filter((r)=>!r.identicalEstimate||!r.identicalPrice).length} mismatches; ${Math.round((Date.now()-started)/1000)} seconds.`);
 }
 const allDifferences=results.flatMap((result)=>result.numericDifferences);

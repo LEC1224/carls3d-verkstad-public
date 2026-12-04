@@ -1,6 +1,6 @@
 import type { quoteDelivery } from "./delivery";
 
-type Consumption = { material: string; gramsEach: number; copies: number };
+type Consumption = { material: string; gramsEach: number; supportGramsEach?: number | null; copies: number };
 type Shipment = ReturnType<typeof quoteDelivery>;
 
 // Bambu Lab EU store, checked 2026-12-01. 1 kg refill, four-roll tier for PLA/PETG.
@@ -26,7 +26,7 @@ export function estimateOrderProfit(revenueSek: number, shipment: Shipment, item
   let totalGrams = 0;
   let filamentCost = 0;
   for (const item of items) {
-    const grams = item.gramsEach * item.copies;
+    const grams = (item.gramsEach + (item.supportGramsEach ?? 0)) * item.copies;
     const defaultSekPerKg = euroPerKg[item.material] / 1.19 * 1.25 * sekPerEuro;
     const sekPerKg = setting(`FILAMENT_${item.material}_SEK_PER_KG`, defaultSekPerKg);
     totalGrams += grams;

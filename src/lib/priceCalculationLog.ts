@@ -2,6 +2,8 @@ type EstimateStats = {
   source?: string;
   fallbackReason?: string;
   volumeMm3?: number;
+  supportGrams?: number | null;
+  buildDirection?: { x: number; y: number; z: number } | null;
   layerCount?: number;
   layerHeight?: number;
   xyStep?: number;
@@ -52,6 +54,8 @@ export function logPriceCalculation(context: string, entries: PriceLogEntry[], b
     copies: entry.copies,
     gramsEach: round(entry.gramsEach),
     gramsTotal: round(entry.gramsEach * entry.copies),
+    supportGramsEach: round(entry.estimate?.supportGrams),
+    buildDirection: entry.estimate?.buildDirection,
     estimator: entry.estimate?.source || "unknown",
     fallbackReason: entry.estimate?.fallbackReason || null,
     modelVolumeCm3: round((entry.estimate?.volumeMm3 || 0) / 1000, 3),

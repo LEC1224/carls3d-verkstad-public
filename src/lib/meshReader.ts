@@ -2,13 +2,23 @@ import { RequestError } from "./requestErrors";
 
 export type Point3 = { x: number; y: number; z: number };
 export type Triangle = { a: Point3; b: Point3; c: Point3 };
+export type Bounds = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number };
 type VisitTriangle = (triangle: Triangle) => void;
+export type VisitTriangles = (emit: VisitTriangle) => void;
 type VisitVertex = (point: Point3) => void;
 
 export type TriangleSource = {
   knownTriangleCount?: number;
   visit: (triangle: VisitTriangle, vertex?: VisitVertex) => void;
 };
+
+export function dot(a: Point3, b: Point3) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+export function cross(a: Point3, b: Point3): Point3 {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
 
 function point(x: number, y: number, z: number): Point3 {
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {

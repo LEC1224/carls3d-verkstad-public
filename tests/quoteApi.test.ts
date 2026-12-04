@@ -22,7 +22,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => {});
   fileList.mockReturnValue([{ filepath: "test.stl", originalFilename: "part.stl" }]);
-  estimate.mockReturnValue({ source: "pseudo", grams: 10, filamentGrams: 10, volumeMm3: 1000, dimensionsMm: [10, 10, 10] });
+  estimate.mockReturnValue({ source: "pseudo", grams: 10, filamentGrams: 10, modelGrams: 10, supportGrams: 0, volumeMm3: 1000, dimensionsMm: [10, 10, 10] });
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
@@ -57,10 +57,26 @@ test("pickup quotes retain the existing price breakdown and clean temporary file
   expect(cleanup).toHaveBeenCalledTimes(1);
 });
 
+test("a mixed cart bills supports for each applicable copy and ships only the finished models", async () => {
+  const items = [{ copies: 3, material: "TPU", color: "black" }, { copies: 2, material: "PLA", color: "white" }];
+  parse.mockResolvedValue({ fields: { itemsMeta: JSON.stringify(items) }, files: {}, cleanup: jest.fn(async () => {}) });
+  fileList.mockReturnValue([{ filepath: "frame.stl" }, { filepath: "stand.stl" }]);
+  estimate.mockReturnValueOnce({ modelGrams: 10, supportGrams: 4.5, filamentGrams: 14.5, grams: 14.5, dimensionsMm: [20, 20, 20] });
+  const res = response();
+  await handler({ method: "POST" } as any, res as any);
+  expect(res.status).toHaveBeenCalledWith(200);
+  const { breakdown } = res.json.mock.calls[0][0];
+  expect(breakdown.packedGrams).toBe(50 + breakdown.packagingGrams);
+  expect(breakdown).toMatchObject({ grams: 50, materialCost: 142, items: [
+    { name: "frame.stl", copies: 3, supportGramsEach: 4.5, materialCost: 132 },
+    { name: "stand.stl", copies: 2, supportGramsEach: 0, materialCost: 10 },
+  ] });
+});
+
 test.each([Infinity, 8_370_000_000])("unpersistable model pricing %p returns a client error instead of a successful invalid quote", async (grams) => {
   const cleanup = jest.fn(async () => {});
   parse.mockResolvedValue({ fields: { itemsMeta: ['[{"copies":1,"material":"PLA","color":"white"}]'] }, files: {}, cleanup });
-  estimate.mockReturnValue({ source: "volume", grams, filamentGrams: grams, volumeMm3: 27_000_000_000_000, dimensionsMm: [30000, 30000, 30000] });
+  estimate.mockReturnValue({ source: "volume", grams, modelGrams: grams, supportGrams: 0, filamentGrams: grams, volumeMm3: 27_000_000_000_000, dimensionsMm: [30000, 30000, 30000] });
   const res = response();
   await handler({ method: "POST" } as any, res as any);
   expect(res.status).toHaveBeenCalledWith(400);
@@ -71,7 +87,7 @@ test.each([Infinity, 8_370_000_000])("unpersistable model pricing %p returns a c
 test("the minimum billable mass does not make tiny prints exceed the international weight limit", async () => {
   const cleanup = jest.fn(async () => {});
   parse.mockResolvedValue({ fields: { country: "DK", itemsMeta: ['[{"copies":500,"material":"PLA","color":"white"}]'] }, files: {}, cleanup });
-  estimate.mockReturnValue({ grams: 6, filamentGrams: 0.5, dimensionsMm: [8, 8, 8] });
+  estimate.mockReturnValue({ grams: 6, modelGrams: 0.5, supportGrams: 0, filamentGrams: 0.5, dimensionsMm: [8, 8, 8] });
   const res = response();
   await handler({ method: "POST" } as any, res as any);
   expect(res.status).toHaveBeenCalledWith(200);

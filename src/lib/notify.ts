@@ -7,6 +7,7 @@ export interface NotifyItem {
   color: string;
   copies: number;
   gramsEach: number;
+  supportGramsEach?: number | null;
   purpose?: "general" | "functional";
 }
 
