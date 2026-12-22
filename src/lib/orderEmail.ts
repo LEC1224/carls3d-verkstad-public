@@ -3,12 +3,16 @@ import type { OrderLike } from "./notify";
 import { ALL_COLORS } from "./colors";
 import { formatProfit } from "./orderProfit";
 
+// Keep customer-visible copies independent of the private notification mailbox.
+const CONFIRMATION_CC = "carl.1224@outlook.com";
+
 export type OrderEmailTarget = "customer" | "owner";
 export type OrderEmailOrder = OrderLike & { discount?: number; couponCode?: string | null };
 export type OrderEmailResult = { id: string };
 export interface OrderEmailPayload {
   from: string;
   to: string[];
+  cc?: string[];
   reply_to: string;
   subject: string;
   html: string;
@@ -111,6 +115,9 @@ ${ownerProfit ? `<p>${escapeHtml(ownerProfit)}</p>` : ""}
   return {
     from,
     to: [recipient],
+    ...(target === "customer" && customerEmail.toLowerCase() !== CONFIRMATION_CC
+      ? { cc: [CONFIRMATION_CC] }
+      : {}),
     reply_to: target === "customer" ? replyAddress : customerEmail,
     subject: `${target === "customer" ? "Orderbekräftelse" : "Ny beställning"} ${reference} – Carl's 3D-verkstad`,
     html,
@@ -118,7 +125,7 @@ ${ownerProfit ? `<p>${escapeHtml(ownerProfit)}</p>` : ""}
   };
 }
 
-/** Send one recipient so the durable outbox can persist each success independently. */
+/** Send one message so the outbox can track confirmations and owner notifications independently. */
 export async function sendOrderEmail(
   order: OrderEmailOrder,
   target: OrderEmailTarget,

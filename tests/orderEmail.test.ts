@@ -22,7 +22,9 @@ test("customer and owner get separate recipients and correct reply-to addresses"
   const customer = buildOrderEmail(order, "customer");
   const owner = buildOrderEmail(order, "owner");
   expect(customer.to).toEqual(["customer@example.com"]);
+  expect(customer.cc).toEqual(["carl.1224@outlook.com"]);
   expect(owner.to).toEqual(["owner@example.com"]);
+  expect(owner.cc).toBeUndefined();
   expect(customer.reply_to).toBe("info@carls3d.se");
   expect(owner.reply_to).toBe("customer@example.com");
   expect(customer.from).toBe("Carl's 3D-verkstad <info@carls3d.se>");
@@ -32,6 +34,11 @@ test("customer and owner get separate recipients and correct reply-to addresses"
   expect(customer.text).toContain("Totalt: 245 kr");
   expect(customer.text).toContain("Avhämtning");
   expect(customer.text).not.toContain("PostNord");
+});
+
+test("the confirmation does not CC its own primary recipient", () => {
+  const customer = buildOrderEmail({ ...order, email: "Carl.1224@outlook.com" }, "customer");
+  expect(customer.cc).toBeUndefined();
 });
 
 test("profit appears in both versions of the owner's email and stays out of the customer confirmation", () => {
@@ -70,6 +77,8 @@ test("partial failure retries only the missing recipient with stable idempotency
   expect(second.customer).toEqual({ id: "customer-sent", skipped: true });
   expect(second.owner).toEqual({ id: "owner-sent" });
   expect(fetchMock).toHaveBeenCalledTimes(3);
+  const messages = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body));
+  expect(messages.map((message) => message.cc)).toEqual([["carl.1224@outlook.com"], undefined, undefined]);
   const keys = fetchMock.mock.calls.map((call) => call[1].headers["Idempotency-Key"]);
   expect(keys[0]).not.toBe(keys[1]);
   expect(keys[1]).toBe(keys[2]);

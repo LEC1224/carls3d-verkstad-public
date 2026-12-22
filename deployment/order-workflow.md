@@ -6,11 +6,13 @@ This retains each file's quantity, material, color and intended use. Existing
 orders are not automatically emailed again or retroactively processed.
 
 All three checkout routes send Swedish customer confirmations and owner
-notifications through Resend. The owner address comes from `ORDER_NOTIFICATION_EMAIL`. Sender and customer
-reply address: `info@carls3d.se`. The owner notification's Reply-To is the customer.
+notifications through Resend. Confirmations use `info@carls3d.se` as sender and
+reply address and visibly CC `carl.1224@outlook.com` unless it is already the
+customer address. The separate notification goes only to `ORDER_NOTIFICATION_EMAIL`
+and uses the customer as Reply-To.
 No email credentials or workflow tokens are embedded in source or task arguments.
 
-Each recipient has an independent persistent state and Resend idempotency key.
+Each message has an independent persistent state and Resend idempotency key.
 The exact payload is saved before sending; accepted message IDs are saved after
 each send. A scheduled server task retries failures every minute. Ambiguous
 attempts older than 23 hours require manual delivery-history reconciliation
