@@ -1,10 +1,11 @@
+import { CONTACT_EMAIL } from "./contact";
 import { RequestError } from "./requestErrors";
 
 export const MAX_ORDER_PRICE = 2_147_483_647;
 
 function invalidPrice(): never {
   throw new RequestError(
-    "Kunde inte beräkna ett giltigt pris. Kontrollera modellens mått och antal kopior, eller kontakta info@carls3d.se.",
+    `Kunde inte beräkna ett giltigt pris. Kontrollera modellens mått och antal kopior, eller kontakta ${CONTACT_EMAIL}.`,
     400,
     "PRICE_OUT_OF_RANGE"
   );

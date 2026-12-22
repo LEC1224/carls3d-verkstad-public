@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "./contact";
 import { MAX_FILE_SIZE, MAX_MODEL_FILES, MAX_TOTAL_MODEL_SIZE, MAX_MODEL_COPIES } from "./validation";
 
 type ModelFile = Pick<File, "name" | "size">;
@@ -5,7 +6,7 @@ type ModelFile = Pick<File, "name" | "size">;
 /** Validate the prospective cart before asking the browser to upload anything. */
 export function validateModelCart(files: readonly ModelFile[]): string | null {
   if (files.length > MAX_MODEL_FILES) {
-    return `Du kan lägga till högst ${MAX_MODEL_FILES} filer i en beställning. Kontakta info@carls3d.se för större beställningar.`;
+    return `Du kan lägga till högst ${MAX_MODEL_FILES} filer i en beställning. Kontakta ${CONTACT_EMAIL} för större beställningar.`;
   }
   for (const file of files) {
     if (!/\.(stl|obj)$/i.test(file.name)) {
@@ -13,11 +14,11 @@ export function validateModelCart(files: readonly ModelFile[]): string | null {
     }
     if (file.size === 0) return `”${file.name}” är tom. Välj en fil som innehåller en 3D-modell.`;
     if (!Number.isFinite(file.size) || file.size < 0 || file.size > MAX_FILE_SIZE) {
-      return `”${file.name}” är för stor (max 90 MB per fil). Kontakta info@carls3d.se för hjälp.`;
+      return `”${file.name}” är för stor (max 90 MB per fil). Kontakta ${CONTACT_EMAIL} för hjälp.`;
     }
   }
   if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_MODEL_SIZE) {
-    return "Filerna får tillsammans vara högst 90 MB. Kontakta info@carls3d.se för större beställningar.";
+    return `Filerna får tillsammans vara högst 90 MB. Kontakta ${CONTACT_EMAIL} för större beställningar.`;
   }
   return null;
 }

@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "../lib/contact";
 import Link from "next/link";
 import Layout from "../components/Layout";
 
@@ -16,7 +17,7 @@ export default function NotFound() {
           <Link href="/bestall" className="rounded-xl border px-5 py-3 hover:bg-gray-50">Beställ 3D-utskrift</Link>
         </div>
         <p className="mt-8 text-sm text-gray-600">
-          Behöver du hjälp? <a href="mailto:info@carls3d.se" className="underline">Kontakta Carl</a>.
+          Behöver du hjälp? <a href={`mailto:${CONTACT_EMAIL}`} className="underline">Kontakta Carl</a>.
         </p>
       </section>
     </Layout>

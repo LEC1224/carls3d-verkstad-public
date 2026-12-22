@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "../lib/contact";
 import Layout from "../components/Layout";
 import Image from "next/image";
 import printer from "../../public/printer.png";
@@ -69,10 +70,10 @@ export default function OmKontakt() {
             Har du frågor eller specialförfrågningar är du varmt välkommen att höra av
             dig på{" "}
             <a
-              href="mailto:info@carls3d.se"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="text-blue-600 underline"
             >
-              info@carls3d.se
+              {CONTACT_EMAIL}
             </a>
             .
           </p>
