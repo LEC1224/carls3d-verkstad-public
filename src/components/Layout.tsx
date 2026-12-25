@@ -1,5 +1,6 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
+import { useSite } from "./SiteProvider";
 import Header from "./Header";
 import Footer from "./Footer";
 import TravelNotice from "./TravelNotice";
@@ -12,11 +13,10 @@ type Props = {
 };
 
 const siteUrl = "https://carls3d.se";
-const pageDetails: Record<string, { title: string; description: string; image?: string }> = {
+const pageDetails: Record<string, { title: string; description: string }> = {
   "/": {
     title: "3D-utskrifter på beställning",
     description: "Beställ 3D-utskrifter, prototyper, reservdelar och personliga presenter. Ladda upp STL eller OBJ och få en prisuppskattning hos Carl’s 3D-verkstad.",
-    image: "/slide/dia.jpg",
   },
   "/bestall": {
     title: "Beställ 3D-utskrift",
@@ -25,25 +25,27 @@ const pageDetails: Record<string, { title: string; description: string; image?: 
   "/lithophane": {
     title: "Lithophane-lampa med egna foton",
     description: "Beställ en personlig lithophane-lampa med dina egna foton. Ladda upp bilder och se priset innan du skickar din beställning.",
-    image: "/lithophane-cube.jpg",
   },
   "/minecraft-torch": {
     title: "Minecraft-fackla",
     description: "Beställ en 3D-utskriven Minecraft-fackla från Carl’s 3D-verkstad. Välj antal och leveranssätt och se priset före beställning.",
-    image: "/minecraft-torch.jpg",
   },
   "/om-kontakt": {
     title: "Om verkstaden & kontakt",
     description: "Lär känna Carl och hans 3D-verkstad. Läs om skrivaren, material och hur du kontaktar oss om din idé eller en specialbeställning.",
-    image: "/printer.png",
   },
 };
 
 export default function Layout({ title, description, noIndex, children }: Props) {
   const { pathname } = useRouter();
+  const { images, slides, text } = useSite();
+  const socialImages: Record<string, string> = {
+    "/": slides[0]?.src, "/om-kontakt": images.printer.src,
+    "/lithophane": images.lamp.src, "/minecraft-torch": images.torch.src,
+  };
   const details = pageDetails[pathname];
   const heading = title || details?.title;
-  const pageTitle = heading ? `${heading} – Carl’s 3D-verkstad` : "Carl’s 3D-verkstad";
+  const pageTitle = heading ? `${heading} – ${text.brand}` : text.brand;
   const pageDescription = description || details?.description || "3D-utskrifter på beställning i Sverige – Carl’s 3D-verkstad";
   const hiddenFromSearch = noIndex ?? !details;
   const canonicalUrl = details ? `${siteUrl}${pathname === "/" ? "" : pathname}` : undefined;
@@ -56,13 +58,13 @@ export default function Layout({ title, description, noIndex, children }: Props)
         {canonicalUrl && <link rel="canonical" href={canonicalUrl} key="canonical" />}
         <meta property="og:type" content="website" key="og:type" />
         <meta property="og:locale" content="sv_SE" key="og:locale" />
-        <meta property="og:site_name" content="Carl’s 3D-verkstad" key="og:site_name" />
+        <meta property="og:site_name" content={text.brand} key="og:site_name" />
         <meta property="og:title" content={pageTitle} key="og:title" />
         <meta property="og:description" content={pageDescription} key="og:description" />
         {canonicalUrl && <meta property="og:url" content={canonicalUrl} key="og:url" />}
-        <meta property="og:image" content={`${siteUrl}${details?.image || "/logo.png"}`} key="og:image" />
+        <meta property="og:image" content={`${siteUrl}${socialImages[pathname] || images.logo.src}`} key="og:image" />
         <meta name="twitter:card" content="summary" key="twitter:card" />
-        <link rel="icon" href="/logo.png" />
+        <link rel="icon" href={images.logo.src} />
       </Head>
       <a
         href="#main-content"

@@ -1,8 +1,14 @@
-import { CONTACT_EMAIL } from "../lib/contact";
+import { useSite } from "../components/SiteProvider";
+import { readSite } from "../lib/siteContentServer";
 import Link from "next/link";
 import Layout from "../components/Layout";
 
+export function getStaticProps() {
+  return { props: { site: readSite() }, revalidate: 60 };
+}
+
 export default function NotFound() {
+  const { text } = useSite();
   return (
     <Layout title="Sidan hittades inte" noIndex>
       <section className="mx-auto max-w-2xl rounded-2xl border bg-white px-6 py-12 text-center shadow-sm">
@@ -14,10 +20,10 @@ export default function NotFound() {
         </p>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           <Link href="/" className="rounded-xl bg-black px-5 py-3 text-white hover:bg-black/90">Till startsidan</Link>
-          <Link href="/bestall" className="rounded-xl border px-5 py-3 hover:bg-gray-50">Beställ 3D-utskrift</Link>
+          <Link href="/bestall" className="rounded-xl border px-5 py-3 hover:bg-gray-50">{text.orderLink}</Link>
         </div>
         <p className="mt-8 text-sm text-gray-600">
-          Behöver du hjälp? <a href={`mailto:${CONTACT_EMAIL}`} className="underline">Kontakta Carl</a>.
+          Behöver du hjälp? <a href={`mailto:${text.email}`} className="underline">Kontakta Carl</a>.
         </p>
       </section>
     </Layout>

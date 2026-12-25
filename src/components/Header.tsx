@@ -3,14 +3,16 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/router";
 
-const nav = [
-  { href: "/bestall", label: "Beställ" },
-  { href: "/lithophane", label: "Lithophane-lampa" },
-  { href: "/minecraft-torch", label: "Minecraft-fackla" },
-  { href: "/om-kontakt", label: "Om & kontakt" },
-];
+import { useSite } from "./SiteProvider";
 
 export default function Header() {
+  const { text, images } = useSite();
+  const nav = [
+    { href: "/bestall", label: text.navOrder },
+    { href: "/lithophane", label: text.navLamp },
+    { href: "/minecraft-torch", label: text.navTorch },
+    { href: "/om-kontakt", label: text.navAbout },
+  ];
   const { pathname } = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -41,8 +43,8 @@ export default function Header() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex min-h-16 items-center justify-between gap-3 py-2">
         <Link href="/" className="flex min-w-0 items-center gap-3">
-          <Image src="/logo.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-md" />
-          <span className="text-base font-semibold tracking-tight sm:text-lg">Carl’s 3D‑verkstad</span>
+          <Image src={images.logo.src} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-md object-contain" />
+          <span className="text-base font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">{text.brand}</span>
         </Link>
         <button
           type="button"
@@ -55,7 +57,7 @@ export default function Header() {
         >
           Meny
         </button>
-        <nav aria-label="Huvudmeny" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Huvudmeny" className="hidden items-center gap-1 [overflow-wrap:anywhere] lg:flex">
           {nav.map((n) => {
             const active = pathname === n.href || (n.href !== "/" && pathname.startsWith(n.href));
             return (

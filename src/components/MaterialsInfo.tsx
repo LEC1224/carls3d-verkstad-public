@@ -1,12 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-const TEXTS: Record<string, string> = {
-  PLA: "Snyggast finish. Fossilfri plast från förnyelsebara källor.",
-  PETG: "Slag- och fukttåligt. Klarar högre temperaturer än PLA.",
-  ABS: "Värmetåligt. Bra för bilar, maskiner och andra varma miljöer.",
-  ASA: "Som ABS men UV-tåligt. Bäst utomhus.",
-  TPU: "Flexibelt (gummi-likt). Packningar, skydd, dämpning.",
-};
+import { useSite } from "./SiteProvider";
 
 export default function MaterialInfo({ material, compact = false }: { material: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -56,7 +50,8 @@ export default function MaterialInfo({ material, compact = false }: { material: 
   }, [open, material]);
 
   const mat = (material || "").toUpperCase();
-  const text = TEXTS[mat] ?? "Välj material efter användning.";
+  const { text: texts } = useSite();
+  const text = texts[mat] ?? "Välj material efter användning.";
 
   return (
     <div ref={ref} className="relative inline-block align-middle ml-1">
@@ -76,7 +71,7 @@ export default function MaterialInfo({ material, compact = false }: { material: 
       {open && (
         <div ref={panelRef} id={panelId} style={position} className="fixed z-40 max-h-[calc(100vh-32px)] overflow-auto rounded-xl border bg-white p-3 text-sm font-normal text-gray-700 shadow-lg">
           <div className="font-medium mb-1">{mat}</div>
-          <p>{text}</p>
+          <p className="whitespace-pre-line break-words">{text}</p>
         </div>
       )}
     </div>

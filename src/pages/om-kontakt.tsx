@@ -1,81 +1,40 @@
-import { CONTACT_EMAIL } from "../lib/contact";
 import Layout from "../components/Layout";
 import Image from "next/image";
-import printer from "../../public/printer.png";
-import carl from "../../public/carl.jpg";
+import { useSite } from "../components/SiteProvider";
+import { publicPageProps } from "../lib/siteContentServer";
+
+export const getServerSideProps = publicPageProps;
+
+// Preserve the original emphasis without accepting HTML.
+function Paragraphs({ value }: { value: string }) {
+  return <>{value.split("\n").map((paragraph, i) => (
+    <p key={i} className="mb-2 last:mb-0">{paragraph.split(/(\*\*[^*]+\*\*)/g).map((part, j) =>
+      j % 2 ? <strong key={j}>{part.slice(2, -2)}</strong> : part
+    )}</p>
+  ))}</>;
+}
 
 export default function OmKontakt() {
+  const { text, images } = useSite();
   return (
     <Layout>
-      <section className="mx-auto max-w-2xl space-y-10">
-        {/* 3D-printer section */}
+      <section className="mx-auto max-w-2xl space-y-10 [overflow-wrap:anywhere]">
         <div>
-          <h1 className="text-3xl font-bold mb-4">Om tjänsten</h1>
-          <Image
-            src={printer}
-            alt="BambuLab P1S 3D-skrivare"
-            sizes="(min-width: 720px) 672px, calc(100vw - 32px)"
-            priority
-            className="w-full rounded-2xl shadow mb-4"
-          />
-          <p className="mb-2">
-            Jag använder en <strong>BambuLab P1S</strong> – en modern FDM-skrivare med
-            byggvolym <strong>256 × 256 × 256 mm</strong>. Den levererar utskrifter med
-            hög precision och pålitlighet.
-          </p>
-          <p className="mb-2">
-            Tack vare <strong>AMS-systemet</strong> kan P1S skriva ut i upp till fyra
-            färger eller material i samma utskrift. Det gör det möjligt att beställa
-            projekt med flerfärgseffekter eller kombinationer av material.
-          </p>
-          <p>
-            Maskinen är optimerad för vanliga material som PLA, PETG, ABS, ASA och TPU,
-            och klarar även mer krävande geometrier med stödmaterial.
-          </p>
+          <h1 className="mb-4 text-3xl font-bold">{text.aboutTitle}</h1>
+          <Image {...images.printer} sizes="(min-width: 720px) 672px, calc(100vw - 32px)"
+            priority className="mb-4 h-auto w-full rounded-2xl shadow" />
+          <Paragraphs value={text.about} />
         </div>
-
-        {/* Business info */}
         <div>
-          <h2 className="text-2xl font-semibold mb-3">Liten verksamhet</h2>
-          <p className="mb-2">
-            Detta är en liten, hobbybaserad verksamhet med begränsat lager. Produkterna
-            tillverkas på beställning, vilket innebär att leveranstiden kan variera något
-            beroende på kö och tillgänglighet av filament.
-          </p>
-          <p className="mb-2">
-            Alla försändelser skickas via <strong>PostNord</strong> enligt deras
-            prisband, och betalning sker enkelt via <strong>Swish</strong>.
-          </p>
-          <p>
-            Målet är att erbjuda hög kvalitet och personlig service snarare än
-            massproduktion.
-          </p>
+          <h2 className="mb-3 text-2xl font-semibold">{text.businessTitle}</h2>
+          <Paragraphs value={text.business} />
         </div>
-
-        {/* Who am I */}
         <div>
-          <h2 className="text-2xl font-semibold mb-3">Vem är jag?</h2>
-          <Image
-            src={carl}
-            alt="Carl, som driver 3D-verkstaden"
-            width={128}
-            height={128}
-            className="w-32 h-32 rounded-full object-cover shadow mb-4"
-          />
-          <p className="mb-2">
-            Jag som driver denna tjänst heter Carl och brinner för 3D-utskrifter,
-            teknik och att hjälpa andra att förverkliga sina idéer.
-          </p>
-          <p>
-            Har du frågor eller specialförfrågningar är du varmt välkommen att höra av
-            dig på{" "}
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="text-blue-600 underline"
-            >
-              {CONTACT_EMAIL}
-            </a>
-            .
+          <h2 className="mb-3 text-2xl font-semibold">{text.bioTitle}</h2>
+          <Image {...images.portrait} width={128} height={128} className="mb-4 h-32 w-32 rounded-full object-cover shadow" />
+          <Paragraphs value={text.bio} />
+          <p className="whitespace-pre-line">{text.contactLine}{" "}
+            <a href={`mailto:${text.email}`} className="text-blue-600 underline">{text.email}</a>.
           </p>
         </div>
       </section>

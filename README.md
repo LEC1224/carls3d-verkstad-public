@@ -9,6 +9,8 @@ A Swedish website for 3D-print quotes and orders, lithophane lamps with personal
 - Order a lithophane lamp with four photo previews, or choose the number of Minecraft torches.
 - Choose PostNord delivery or pickup, apply a discount code, and keep the order number and total visible after submission.
 - Manage orders, searchable filters, available material colors, coupons, and travel notices at `/admin`.
+- Create and edit filament swatches under **Lager & färger**. Select the initial materials for a new color, then adjust stock on each material tab. Renaming a color or editing its finish keeps the same inventory ID.
+- Use **Sidinnehåll** at `/admin/innehall` to edit the slideshow, page copy, material guide, product images and shared site details. Preview the selected page before publishing all changed sections together. Changes stay in the tab until publication.
 - Optionally notify Discord about new orders. Payment remains via Swish after order confirmation.
 - Preserve the deployed customer/owner email confirmations and durable print-package queue, including functional-part selection and admin delivery states. See `deployment/order-workflow.md` for configuration and recovery.
 
@@ -19,8 +21,15 @@ A Swedish website for 3D-print quotes and orders, lithophane lamps with personal
 | Standard order / quote | STL, OBJ | 90 MB per file, 20 files and 90 MB per request |
 | Browser 3D preview | STL, OBJ | 20 MB per file; very detailed models may be skipped while ordering remains available |
 | Lithophane lamp | JPEG (`.jpg`/`.jpeg`), PNG, WebP | Exactly 4 images, 20 MB per image |
+| Admin site images | JPEG, PNG, WebP | 20 MB and 60 megapixels per image, 90 MB of new uploads per publication, up to 40 slides |
 
 Additional copies do not count as extra files. Duplicate cart rows do count toward the file count and total upload size. Temporary uploads are isolated under `uploads/tmp/`; successful orders keep their final files and text receipts under `uploads/`. These directories and the local database are excluded from Git.
+
+## Published site data
+
+Back up `data/site/` with the private runtime data. It contains palette additions and overrides in `colors.json`, the published page revision in `content.json` and normalized WebP files in `images/`. The deploy script leaves this directory in place. Stock decisions are still in SQLite. Orders retain their selected color name and RGB value. Update the desktop worker's `scripts/build_order_3mf.py` along with the site when enabling custom colors.
+
+The site starts with the original content when these files are absent. A single Next server writes revisions by atomic file replacement. A stale editor must reload before saving again. The media route serves only files referenced by the published revision. Replaced files are retained privately on disk. Include them when planning storage and backups.
 
 ## Local development
 

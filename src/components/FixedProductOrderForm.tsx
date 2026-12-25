@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from "../lib/contact";
+import { useSite } from "./SiteProvider";
 import { useEffect, useRef, useState } from "react";
 import CustomerFields, { emptyCustomer, ShippingCountryField, syncCustomerForm } from "./CustomerFields";
 import DeliveryMethodSelector from "./DeliveryMethodSelector";
@@ -18,6 +18,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
   const [tariff, setTariff] = useState(initialTariff ?? postNordTariff());
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("shipping");
   const [quantity, setQuantity] = useState("1");
+  const { text } = useSite();
   const [images, setImages] = useState<File[]>([]);
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<CouponResult | null>(null);
@@ -146,7 +147,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
       setCouponCode("");
       setCouponResult(null);
     } catch {
-      setError(`Anslutningen bröts och vi kunde inte bekräfta beställningen. Kontakta ${CONTACT_EMAIL} innan du skickar igen, så undviker vi en dubbelbeställning.`);
+      setError(`Anslutningen bröts och vi kunde inte bekräfta beställningen. Kontakta ${text.email} innan du skickar igen, så undviker vi en dubbelbeställning.`);
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -159,7 +160,7 @@ export default function FixedProductOrderForm({ product, initialTariff }: { prod
       <p className="mt-3">Ordernummer: <strong className="break-all">{confirmation.orderNumber}</strong></p>
       <p className="mt-1">Totalt: <strong>{confirmation.price} kr</strong></p>
       <p className="mt-3 text-sm text-gray-700">Spara ordernumret. {confirmation.deliveryMethod === "pickup" ? "Jag kontaktar dig när beställningen är klar att hämta." : "Jag kontaktar dig om din beställning."}</p>
-      <a href={`mailto:${CONTACT_EMAIL}`} className="mt-3 inline-block text-sm underline underline-offset-4">Frågor? Skriv till {CONTACT_EMAIL}</a>
+      <a href={`mailto:${text.email}`} className="mt-3 inline-block text-sm underline underline-offset-4">Frågor? Skriv till {text.email}</a>
       <div className="mt-5"><button type="button" onClick={() => { setConfirmation(null); setQuantity("1"); setDeliveryMethod("shipping"); }} className="rounded-xl border border-emerald-700 bg-white px-4 py-2 text-sm">Gör en ny beställning</button></div>
     </div>
   );

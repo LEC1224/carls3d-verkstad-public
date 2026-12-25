@@ -16,7 +16,7 @@ export function isSafeAdminRedirect(next: unknown): next is string {
   }
 }
 
-export function isAdminRequest(req: NextApiRequest) {
+export function isAdminRequest(req: Pick<NextApiRequest, "cookies">) {
   const secret = process.env.ADMIN_SECRET || "";
   const cookie = req.cookies.admin_session;
   if (!secret || !cookie) return false;

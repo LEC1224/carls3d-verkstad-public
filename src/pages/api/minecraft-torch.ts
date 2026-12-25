@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from "../../lib/contact";
+import { readSite } from "../../lib/siteContentServer";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../lib/prisma";
 import fs from "fs";
@@ -106,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({ success: true, id: order.id, orderNumber, price });
   } catch (error) {
     console.error("API /minecraft-torch error:", error);
-    const { status, ...body } = publicError(error, `Något gick fel vid beställning. Mejla gärna ${CONTACT_EMAIL} så hjälper vi dig.`);
+    const { status, ...body } = publicError(error, `Något gick fel vid beställning. Mejla gärna ${readSite().text.email} så hjälper vi dig.`);
     return res.status(status).json(body);
   }
 }

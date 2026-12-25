@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from "../../lib/contact";
+import { readSite } from "../../lib/siteContentServer";
 import type { NextApiRequest, NextApiResponse } from "next";
 import fs from "fs";
 import path from "path";
@@ -114,7 +114,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   } catch (error) {
     console.error("API /lithophane error:", error);
-    const { status, ...body } = publicError(error, `Något gick fel vid uppladdning/beställning. Mejla gärna ${CONTACT_EMAIL} så hjälper vi dig.`);
+    const { status, ...body } = publicError(error, `Något gick fel vid uppladdning/beställning. Mejla gärna ${readSite().text.email} så hjälper vi dig.`);
     return res.status(status).json(body);
   } finally {
     await upload?.cleanup().catch((error) => console.error("Kunde inte städa bildfiler:", error));

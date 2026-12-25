@@ -1,129 +1,70 @@
 import Link from "next/link";
 import Layout from "../components/Layout";
 import Slideshow from "../components/Slideshow";
-import gallery from "../../public/slide/manifest.json";
+import { useSite } from "../components/SiteProvider";
+import { publicPageProps } from "../lib/siteContentServer";
 
-// Include the first image in the initial HTML instead of waiting for a browser fetch.
-const slides = gallery.images.map((slide) => ({
-  ...slide,
-  src: `/slide/${slide.src}`,
-  alt: slide.caption,
-}));
+export const getServerSideProps = publicPageProps;
 
 export default function HomeLanding() {
+  const { text, slides } = useSite();
+  const [headline, ...subtitle] = text.heading.split("\n");
+  const cards = [[text.equipmentTitle, text.equipment], [text.materialsTitle, text.materials], [text.processTitle, text.process]];
+  const guide = [[text.plaTitle, text.plaGuide], [text.petgTitle, text.petgGuide], [text.absTitle, text.absGuide], [text.tpuTitle, text.tpuGuide]];
+  const questions = [[text.question1, text.answer1], [text.question2, text.answer2], [text.question3, text.answer3], [text.question4, text.answer4]];
+
   return (
     <Layout>
-      <section className="mx-auto max-w-7xl">
-        {/* Hero */}
+      <section className="mx-auto max-w-7xl [overflow-wrap:anywhere]">
         <div className="mt-4 text-center sm:mt-8">
           <div className="inline-flex max-w-full items-center gap-3 rounded-full border bg-white px-3 py-1 text-xs text-gray-600 shadow-sm">
-            🧵 FDM-utskrift • PLA/PETG/ABS/ASA/TPU
+            {text.badge}
           </div>
           <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
-            3D-utskrifter på beställning – <br />
-            <span className="text-gray-700">Carl’s 3D-verkstad</span>
+            {headline}
+            {subtitle.length > 0 && <span className="block whitespace-pre-line text-gray-700">{subtitle.join("\n")}</span>}
           </h1>
-          <p className="mx-auto mt-4 max-w-3xl text-base text-gray-700 sm:text-lg">
-            Snabba och snygga prototyper, reservdelar, inredning och presenter.
-            Jag skriver ut med en BambuLab P1S (25×25×25 cm) och kan skriva i upp till fyra färger i samma 3D-modell.
-          </p>
+          <p className="mx-auto mt-4 max-w-3xl whitespace-pre-line text-base text-gray-700 sm:text-lg">{text.intro}</p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href="/bestall" className="rounded-xl bg-black px-5 py-2.5 text-white hover:bg-black/90">
-              Beställ 3D-utskrift
-            </Link>
-            <Link href="/lithophane" className="rounded-xl border px-5 py-2.5 hover:bg-gray-50">
-              Lithophane-lampa
-            </Link>
+            <Link href="/bestall" className="rounded-xl bg-black px-5 py-2.5 text-white hover:bg-black/90">{text.orderLink}</Link>
+            <Link href="/lithophane" className="rounded-xl border px-5 py-2.5 hover:bg-gray-50">{text.lampLink}</Link>
           </div>
         </div>
 
-        {/* Slideshow */}
-        <div className="mx-auto mt-8 max-w-6xl">
-          {/* fit="contain" gör att hela bilden syns */}
-          <Slideshow images={slides} intervalMs={5000} aspect={16 / 9} fit="contain" />
-        </div>
+        {slides.length > 0 && (
+          <div id="bildspel" className="mx-auto mt-8 max-w-6xl">
+            <Slideshow images={slides} intervalMs={5000} aspect={16 / 9} fit="contain" />
+          </div>
+        )}
 
-        {/* Why us */}
         <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {[
-            { t: "Modern utrustning", d: "BambuLab P1S ger hög ytfinish, pålitlig kalibrering och bra resultat i flera material." },
-            { t: "Flera material", d: "PLA & PETG (0,5 kr/g), ABS & ASA (1 kr/g), TPU (3 kr/g). Färgutbudet varierar – fråga gärna!" },
-            { t: "Enkel process", d: "Ladda upp STL/OBJ, välj material & färg per fil. Offert direkt – betalning via Swish." },
-          ].map((c) => (
-            <div key={c.t} className="rounded-2xl border bg-white p-6 shadow-sm">
-              <h2 className="font-semibold">{c.t}</h2>
-              <p className="mt-2 text-gray-700">{c.d}</p>
+          {cards.map(([title, description], i) => (
+            <div key={i} className="rounded-2xl border bg-white p-6 shadow-sm">
+              <h2 className="font-semibold">{title}</h2>
+              <p className="mt-2 whitespace-pre-line text-gray-700">{description}</p>
             </div>
           ))}
         </div>
 
-        {/* Material guide (PLA/PETG/ABS/ASA/TPU + FAQ) */}
-        <div className="mt-14 rounded-2xl border bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-semibold">Material – vad ska jag välja?</h2>
+        <div id="material" className="mt-14 rounded-2xl border bg-white p-6 shadow-sm">
+          <h2 className="text-xl font-semibold">{text.guideTitle}</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {/* PLA */}
-            <div className="rounded-xl border p-4">
-              <h3 className="font-semibold">PLA – standard & dekor</h3>
-              <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 space-y-1">
-                <li>Lätt att skriva ut, många färger, bra ytfinish.</li>
-                <li>För inredning, figurer, prototyper, enklare reservdelar.</li>
-                <li>Mjuknar vid ~55–60 °C.</li>
-              </ul>
-            </div>
-            {/* PETG */}
-            <div className="rounded-xl border p-4">
-              <h3 className="font-semibold">PETG – slitstarkt & halvsegt</h3>
-              <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 space-y-1">
-                <li>Mer slagtåligt än PLA, tål fukt bättre.</li>
-                <li>Bra till hållare, krokar, kökslådsinsatser, utomhus med måttlig värme.</li>
-                <li>Kan bli lite glansig yta.</li>
-              </ul>
-            </div>
-            {/* ABS/ASA */}
-            <div className="rounded-xl border p-4">
-              <h3 className="font-semibold">ABS / ASA – värmetåligt</h3>
-              <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 space-y-1">
-                <li>Tål hög värme.</li>
-                <li>För bilen, motorer, utomhus.</li>
-                <li>ASA tål sol/UV bättre än ABS.</li>
-              </ul>
-            </div>
-            {/* TPU */}
-            <div className="rounded-xl border p-4">
-              <h3 className="font-semibold">TPU – flexibelt (gummi-likt)</h3>
-              <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 space-y-1">
-                <li>Böjligt och stötdämpande.</li>
-                <li>För skydd, packningar, remmar, fötter.</li>
-              </ul>
-            </div>
+            {guide.map(([title, description], i) => (
+              <div key={i} className="rounded-xl border p-4">
+                <h3 className="font-semibold">{title}</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                  {description.split("\n").filter(line => line.trim()).map((line, j) => <li key={j}>{line}</li>)}
+                </ul>
+              </div>
+            ))}
           </div>
-
-          {/* FAQ */}
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border p-4">
-              <h3 className="font-medium">Behöver jag välja infill/väggtjocklek?</h3>
-              <p className="mt-2 text-sm text-gray-700">
-                Nej, jag använder bra standarder. Skicka ett mail i samband med beställningen om du behöver extra hållfasthet eller av andra skäl vill specificera infill/väggtjocklek.
-              </p>
-            </div>
-            <div className="rounded-xl border p-4">
-              <h3 className="font-medium">Tål delarna vatten/utomhus?</h3>
-              <p className="mt-2 text-sm text-gray-700">
-                3D-utskrifter blir aldrig helt vattentäta, men välj PETG eller ASA för utomhusbruk. PLA trivs bäst skyddad från UV och väta.
-              </p>
-            </div>
-            <div className="rounded-xl border p-4">
-              <h3 className="font-medium">Hur väljer jag färg?</h3>
-              <p className="mt-2 text-sm text-gray-700">
-                Färgutbudet varierar. Se beställningssidan eller kontakta mig! Om du vill ha en specifik plasttyp och färg kan jag beställa en rulle för din utskrift, till högre pris.
-              </p>
-            </div>
-            <div className="rounded-xl border p-4">
-              <h3 className="font-medium">Passform & toleranser</h3>
-              <p className="mt-2 text-sm text-gray-700">
-                Standardtolerans fungerar oftast. Vid presspassning, skicka ett mail om vad delen ska passa mot och vilka mått som gäller.
-              </p>
-            </div>
+            {questions.map(([question, answer], i) => (
+              <div key={i} className="rounded-xl border p-4">
+                <h3 className="font-medium">{question}</h3>
+                <p className="mt-2 whitespace-pre-line text-sm text-gray-700">{answer}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>

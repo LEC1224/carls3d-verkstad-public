@@ -115,7 +115,7 @@ export default function Slideshow({
           <span className="block text-xs tabular-nums text-gray-500">
             Bild {activeIndex + 1} av {slides.length}
           </span>
-          <span className="mt-1 block">{slides[activeIndex].caption || slides[activeIndex].alt}</span>
+          <span className="mt-1 block">{slides[activeIndex].caption ?? slides[activeIndex].alt}</span>
         </div>
         {many && (
           <div className="mt-3 flex items-center justify-center gap-2">

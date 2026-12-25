@@ -311,6 +311,7 @@ export default function Admin() {
         <nav aria-label="Adminverktyg" className="flex flex-wrap gap-2 text-sm">
           <a href="#admin-orders" className="rounded-xl border bg-white px-4 py-2">Ordrar{hasLoaded ? ` (${openOrderCount} ej klara)` : ""}</a>
           <a href="#admin-inventory" className="rounded-xl border bg-white px-4 py-2">Lager & färger</a>
+          <a href="/admin/innehall" className="rounded-xl border bg-white px-4 py-2">Sidinnehåll</a>
           <a href="#admin-coupons" className="rounded-xl border bg-white px-4 py-2">Rabattkoder</a>
           <a href="#admin-travel" className="rounded-xl border bg-white px-4 py-2">Bortresor</a>
         </nav>

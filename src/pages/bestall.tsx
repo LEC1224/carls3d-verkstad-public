@@ -1,4 +1,5 @@
-import { CONTACT_EMAIL } from "../lib/contact";
+import { useSite } from "../components/SiteProvider";
+import { publicPageProps } from "../lib/siteContentServer";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import Layout from "../components/Layout";
@@ -43,7 +44,10 @@ function itemForm(items: CartItem[], couponCode: string, deliveryMethod: Deliver
   return form;
 }
 
+export const getServerSideProps = publicPageProps;
+
 export default function OrderPage() {
+  const { text } = useSite();
   const [items, setItems] = useState<CartItem[]>([]);
   const itemsRef = useRef<CartItem[]>([]);
   const [materialDefault, setMaterialDefault] = useState("PLA");
@@ -145,7 +149,7 @@ export default function OrderPage() {
     event.target.value = "";
     if (!files.length || orderInFlight.current) return;
     setError("");
-    const validationError = validateModelCart([...itemsRef.current.map((item) => item.file), ...files]);
+    const validationError = validateModelCart([...itemsRef.current.map((item) => item.file), ...files], text.email);
     if (validationError) { setError(validationError); return; }
     setBusyFiles(true);
     try {
@@ -154,7 +158,7 @@ export default function OrderPage() {
         setError("Inga färger är tillgängliga för " + materialDefault + " just nu. Välj ett annat standardmaterial eller kontakta mig.");
         return;
       }
-      const currentError = validateModelCart([...itemsRef.current.map((item) => item.file), ...files]);
+      const currentError = validateModelCart([...itemsRef.current.map((item) => item.file), ...files], text.email);
       if (currentError) { setError(currentError); return; }
       updateItems((previous) => [...previous, ...files.map((file) => ({
         id: "model-" + (++nextItemId.current), file, material: materialDefault,
@@ -178,7 +182,7 @@ export default function OrderPage() {
   function duplicateItem(id: string) {
     const item = itemsRef.current.find((entry) => entry.id === id);
     if (!item) return;
-    const validationError = validateModelCart([...itemsRef.current.map((entry) => entry.file), item.file]);
+    const validationError = validateModelCart([...itemsRef.current.map((entry) => entry.file), item.file], text.email);
     if (validationError) { setError(validationError); return; }
     updateItems((previous) => [...previous, { ...item, id: "model-" + (++nextItemId.current) }]);
     setError("");
@@ -235,7 +239,7 @@ export default function OrderPage() {
   }
   function validateCart(): boolean {
     if (!itemsRef.current.length) { setError("Lägg till minst en STL- eller OBJ-fil först."); return false; }
-    const validationError = validateModelCart(itemsRef.current.map((item) => item.file));
+    const validationError = validateModelCart(itemsRef.current.map((item) => item.file), text.email);
     if (validationError) { setError(validationError); return false; }
     if (itemsRef.current.some((item) => !isValidCopies(Number(item.copies)))) {
       setError("Ange ett helt antal kopior mellan 1 och " + MAX_MODEL_COPIES + " för varje objekt.");
@@ -264,7 +268,7 @@ export default function OrderPage() {
       }, 90_000);
       if (!quoteGate.current.isCurrent(revision)) return;
       if (!response.ok || !result?.breakdown || !Number.isFinite(result.breakdown.total) || !Array.isArray(result.breakdown.items)) {
-        setError(result?.error || `Kunde inte beräkna pris. Försök igen eller kontakta ${CONTACT_EMAIL} för hjälp.`);
+        setError(result?.error || `Kunde inte beräkna pris. Försök igen eller kontakta ${text.email} för hjälp.`);
         if (result?.code === "COLOR_UNAVAILABLE") await refreshUnavailableColors();
         return;
       }
@@ -272,7 +276,7 @@ export default function OrderPage() {
     } catch (cause) {
       if (quoteGate.current.isCurrent(revision) && !controller.signal.aborted) {
         setError(cause instanceof CheckoutRequestTimeoutError
-          ? `Prisberäkningen tog för lång tid. Dina filer och val finns kvar. Försök igen eller kontakta ${CONTACT_EMAIL} för hjälp.`
+          ? `Prisberäkningen tog för lång tid. Dina filer och val finns kvar. Försök igen eller kontakta ${text.email} för hjälp.`
           : "Prisberäkningen kunde inte slutföras. Kontrollera anslutningen och försök igen. Dina filer och val finns kvar.");
       }
     } finally {
@@ -301,13 +305,13 @@ export default function OrderPage() {
       const response = await fetch("/api/order", { method: "POST", body: form });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(result?.error || `Kunde inte bekräfta beställningen. Kontakta ${CONTACT_EMAIL} om du är osäker på om den kom fram.`);
+        setError(result?.error || `Kunde inte bekräfta beställningen. Kontakta ${text.email} om du är osäker på om den kom fram.`);
         if (result?.code === "PRICE_CHANGED") invalidateQuote();
         if (result?.code === "COLOR_UNAVAILABLE") await refreshUnavailableColors();
         return;
       }
       if (!result?.success || !result.orderNumber || !result.breakdown || !Number.isFinite(result.breakdown.total)) {
-        setError(`Svaret på beställningen kunde inte läsas. Kontakta ${CONTACT_EMAIL} innan du skickar den igen, så undviker vi en dubbelbeställning.`);
+        setError(`Svaret på beställningen kunde inte läsas. Kontakta ${text.email} innan du skickar den igen, så undviker vi en dubbelbeställning.`);
         return;
       }
       setConfirmation({ orderNumber: result.orderNumber, email: email.trim(), deliveryMethod, breakdown: result.breakdown });
@@ -317,7 +321,7 @@ export default function OrderPage() {
       setCustomer(emptyCustomer());
       setDeliveryMethod("shipping"); setCouponCode("");
     } catch {
-      setError(`Anslutningen bröts och vi kunde inte bekräfta beställningen. Dina uppgifter finns kvar. Kontakta ${CONTACT_EMAIL} innan du skickar igen, så undviker vi en dubbelbeställning.`);
+      setError(`Anslutningen bröts och vi kunde inte bekräfta beställningen. Dina uppgifter finns kvar. Kontakta ${text.email} innan du skickar igen, så undviker vi en dubbelbeställning.`);
     } finally { orderInFlight.current = false; setBusyOrder(false); }
   }
 
@@ -325,8 +329,8 @@ export default function OrderPage() {
     <Layout title="Beställ 3D-utskrift">
       <section className="mx-auto max-w-6xl">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight">Beställ 3D-utskrift</h1>
-          <p className="mt-2 max-w-3xl text-gray-600">Ladda upp STL/OBJ, välj material och färg per fil och beräkna priset. Fyll sedan i kontakt och leverans för att skicka din beställning.</p>
+          <h1 className="text-3xl font-bold tracking-tight break-words">{text.orderTitle}</h1>
+          <p className="mt-2 max-w-3xl whitespace-pre-line break-words text-gray-600">{text.orderIntro}</p>
           <ol aria-label="Så beställer du" className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-700">
             <li><span className="font-semibold">1.</span> Lägg till filer</li><li><span className="font-semibold">2.</span> Beräkna pris</li><li><span className="font-semibold">3.</span> Kontakt och leverans</li>
           </ol>
@@ -470,7 +474,7 @@ export default function OrderPage() {
                     {breakdown.service === "PostNord Service Point" && <p className="mt-1 text-xs text-gray-600">Paketet hämtas hos ett PostNord-ombud.</p>}
                   </div> : <p className="mt-4 text-sm text-gray-600">Välj ”Beräkna pris” för att se material, avgifter och leverans innan du beställer.</p>}
                 </div>
-                <p className="px-1 text-sm text-gray-600">Behöver du hjälp med filerna? <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-emerald-800 underline underline-offset-2">Kontakta mig</a>.</p>
+                <p className="px-1 text-sm text-gray-600">{text.orderHelp} <a href={`mailto:${text.email}`} className="font-medium text-emerald-800 underline underline-offset-2">Kontakta mig</a>.</p>
               </aside>
             </div>
           </fieldset>

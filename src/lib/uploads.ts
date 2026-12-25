@@ -5,7 +5,7 @@ import path from "path";
 import { randomBytes } from "crypto";
 import { RequestError } from "./requestErrors";
 
-type UploadLimits = { maxFileSize: number; maxTotalFileSize: number; maxFiles: number };
+type UploadLimits = { maxFileSize: number; maxTotalFileSize: number; maxFiles: number; maxFieldsSize?: number };
 
 export async function parseUpload(req: NextApiRequest, limits: UploadLimits) {
   if (!/^multipart\/form-data(?:;|$)/i.test(req.headers["content-type"] || "")) {
@@ -35,7 +35,7 @@ export async function parseUpload(req: NextApiRequest, limits: UploadLimits) {
       },
       ...limits,
       maxFields: 30,
-      maxFieldsSize: 64 * 1024,
+      maxFieldsSize: limits.maxFieldsSize ?? 64 * 1024,
       allowEmptyFiles: false,
       minFileSize: 1,
     });

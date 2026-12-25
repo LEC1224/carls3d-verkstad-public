@@ -1,6 +1,7 @@
 import Head from "next/head";
 import type { AppProps } from "next/app";
-import "../styles/globals.css"; // <- must exist
+import "../styles/globals.css";
+import { SiteProvider } from "../components/SiteProvider";
 
 export default function App({ Component, pageProps }: AppProps) {
   return (
@@ -8,7 +9,7 @@ export default function App({ Component, pageProps }: AppProps) {
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
-      <Component {...pageProps} />
+      <SiteProvider site={pageProps.site}><Component {...pageProps} /></SiteProvider>
     </>
   );
 }

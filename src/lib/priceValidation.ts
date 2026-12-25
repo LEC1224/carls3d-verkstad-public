@@ -1,11 +1,11 @@
-import { CONTACT_EMAIL } from "./contact";
+import { readSite } from "./siteContentServer";
 import { RequestError } from "./requestErrors";
 
 export const MAX_ORDER_PRICE = 2_147_483_647;
 
 function invalidPrice(): never {
   throw new RequestError(
-    `Kunde inte beräkna ett giltigt pris. Kontrollera modellens mått och antal kopior, eller kontakta ${CONTACT_EMAIL}.`,
+    `Kunde inte beräkna ett giltigt pris. Kontrollera modellens mått och antal kopior, eller kontakta ${readSite().text.email}.`,
     400,
     "PRICE_OUT_OF_RANGE"
   );
