@@ -62,8 +62,8 @@ async function main() {
         const html = await response.text();
         assert.match(html, /<html[^>]*lang="sv"/, route);
         assert.match(html, /<link[^>]*rel="canonical"/, route);
-        assert.ok(html.includes('href="mailto:carl.1224@outlook.com"'), route);
-        assert.ok(!html.includes('info@carls3d.se'), route);
+        assert.ok(html.includes('href="mailto:info@carls3d.se"'), route);
+        assert.ok(!html.includes('carl.1224@outlook.com'), route);
         assert.match(html, /id="main-content"/, route);
       }
     });
