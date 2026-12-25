@@ -7,8 +7,8 @@ orders are not automatically emailed again or retroactively processed.
 
 All three checkout routes send Swedish customer confirmations and owner
 notifications through Resend. Confirmations use `info@carls3d.se` as sender and
-reply address and visibly CC `carl.1224@outlook.com` unless it is already the
-customer address. The separate notification goes only to `ORDER_NOTIFICATION_EMAIL`
+reply address. Only the customer receives the confirmation.
+The separate notification goes only to `ORDER_NOTIFICATION_EMAIL`
 and uses the customer as Reply-To.
 No email credentials or workflow tokens are embedded in source or task arguments.
 
