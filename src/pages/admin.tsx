@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import Layout from "../components/Layout";
-import type { ColorOption } from "../lib/colors";
-import { ALL_COLORS } from "../lib/colors";
+import { Pencil1Icon, PlusIcon } from "@radix-ui/react-icons";
+import { availableColors, type PaletteColor } from "../lib/colors";
+import ColorEditor from "../components/ColorEditor";
+import ColorSwatch from "../components/ColorSwatch";
 import { formatSwedishDate } from "../lib/travelPeriods";
 import type { TravelPeriodStatus } from "../lib/travelPeriods";
 import { filterOrders, orderTypeLabels } from "../lib/adminOrders";
@@ -67,6 +69,8 @@ export default function Admin() {
   const [filters, setFilters] = useState<OrderFilters>({ query: "", status: "all", type: "all", delivery: "all" });
   const [page, setPage] = useState(1);
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
+  const [colorRows, setColorRows] = useState<PaletteColor[]>([]);
+  const [editing, setEditing] = useState<PaletteColor | "new" | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [travelPeriods, setTravelPeriods] = useState<TravelPeriodRow[]>([]);
   const [startsOn, setStartsOn] = useState("");
@@ -111,6 +115,7 @@ export default function Admin() {
     try {
       const data = await Promise.all([
         "/api/orders", "/api/admin/inventory", "/api/admin/coupons", "/api/admin/travel-periods",
+        "/api/admin/colors",
       ].map(async (url) => {
         const { response, data } = await fetchCheckoutJson(url, {
           signal: controller.signal, cache: "no-store",
@@ -125,6 +130,7 @@ export default function Admin() {
       setInventory(data[1]);
       setCoupons(data[2]);
       setTravelPeriods(data[3]);
+      setColorRows(data[4]);
       setHasLoaded(true);
     } catch (error) {
       if (!controller.signal.aborted && isCurrentGeneration(generation)) {
@@ -177,11 +183,7 @@ export default function Admin() {
   }
 
   const busy = loading || Boolean(pendingAction) || !hasLoaded;
-  const currentMaterialRows = inventory.filter((row) => row.material === matTab);
-  const currentAvailable = new Set(currentMaterialRows.length
-    ? currentMaterialRows.filter((row) => row.available).map((row) => row.color)
-    : ALL_COLORS.map((color) => color.value));
-  const colorRows: ColorOption[] = ALL_COLORS;
+  const currentAvailable = new Set(availableColors(colorRows, inventory, matTab).map(c => c.value));
   const visibleOrders = useMemo(() => filterOrders(orders, filters), [orders, filters]);
   const pageCount = Math.max(1, Math.ceil(visibleOrders.length / 25));
   const currentPage = Math.min(page, pageCount);
@@ -219,6 +221,21 @@ export default function Admin() {
     const generation = lifecycle.current.generation;
     const saved = await runAction("logout", () => fetch("/api/admin-logout", { method: "POST" }), "Du är utloggad.", false);
     if (saved && isCurrentGeneration(generation)) void router.replace("/admin-login");
+  }
+
+  function editColor(color: PaletteColor | "new" | null) {
+    setActionError("");
+    setEditing(color);
+  }
+
+  async function saveColor(body: object) {
+    const creating = editing === "new";
+    const saved = await runAction("save-color", () => fetch("/api/admin/colors", {
+      method: creating ? "POST" : "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }), creating ? "Färgen har skapats." : "Färgen är uppdaterad.");
+    if (saved) setEditing(null);
   }
 
   async function toggleColor(color: string) {
@@ -299,7 +316,7 @@ export default function Admin() {
         </nav>
 
         {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{loadError} {hasLoaded ? "Senast hämtade uppgifter visas." : "Använd Uppdatera för att försöka igen."}</p>}
-        {(actionError || actionNotice) && (
+        {!editing && (actionError || actionNotice) && (
           <div className="sticky top-24 z-20">
             {actionError ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800 shadow-sm">{actionError}</p>
               : <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 shadow-sm">{actionNotice}</p>}
@@ -620,7 +637,13 @@ export default function Admin() {
         {/* Inventory */}
         <div id="admin-inventory" className="rounded-2xl border bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-xl font-semibold">Lager / Färg-tillgänglighet</h2>
+            <h2 className="text-xl font-semibold">Lager & färger</h2>
+            <button type="button" disabled={busy} onClick={() => editColor("new")}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-black text-white disabled:opacity-60">
+              <PlusIcon /> Ny färg
+            </button>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Välj material">
               {(["PLA","PETG","ABS","ASA","TPU"] as const).map(m => (
                 <button key={m} type="button" onClick={()=>setMatTab(m)} aria-pressed={matTab === m} disabled={Boolean(pendingAction)}
@@ -629,21 +652,26 @@ export default function Admin() {
                 </button>
               ))}
             </div>
+            {hasLoaded && <span className="text-sm text-slate-600">{currentAvailable.size} av {colorRows.length} tillgängliga för {matTab}</span>}
           </div>
-
-          {hasLoaded && !currentMaterialRows.length && <p className="mt-3 text-sm text-gray-600">Inga lagerinställningar är sparade för {matTab}. Alla färger visas som tillgängliga tills du ändrar dem här.</p>}
 
           {!hasLoaded ? <p className="mt-4 text-sm text-gray-600">{loading ? "Laddar färgtillgänglighet…" : "Färgtillgängligheten kunde inte hämtas."}</p> : <>
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
             {colorRows.map(c => {
               const on = currentAvailable.has(c.value);
               return (
-                <button key={c.value} type="button" onClick={()=>toggleColor(c.value)} disabled={busy} aria-pressed={on} aria-label={`${matTab} ${c.label}`}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left disabled:opacity-60 ${on ? "bg-emerald-50 border-emerald-200" : "hover:bg-gray-50"}`}>
-                  <span className="h-4 w-4 shrink-0 rounded-full border" style={{ backgroundColor: c.hex }} aria-hidden="true" />
-                  <span className="text-sm">{c.label}</span>
-                  <span className={`ml-auto text-xs ${on ? "text-emerald-700" : "text-gray-500"}`}>{on ? "Tillgänglig" : "Slut"}</span>
-                </button>
+                <div key={c.value} className={`flex min-w-0 rounded-xl border ${on ? "border-emerald-200 bg-emerald-50" : ""}`}>
+                  <button type="button" onClick={()=>toggleColor(c.value)} disabled={busy} aria-pressed={on} aria-label={`${matTab} ${c.label}`}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-l-xl px-3 py-2.5 text-left hover:bg-black/5 disabled:opacity-60">
+                    <ColorSwatch color={c} size={24} />
+                    <span className="min-w-0 break-words text-sm">{c.label}</span>
+                    <span className={`ml-auto text-xs ${on ? "text-emerald-700" : "text-gray-500"}`}>{on ? "Tillgänglig" : "Slut"}</span>
+                  </button>
+                  <button type="button" aria-label={`Redigera ${c.label}`} disabled={busy} onClick={() => editColor(c)}
+                    className="rounded-l-none rounded-r-xl border-l border-black/10 px-3 text-slate-600 hover:bg-black/5 disabled:opacity-60">
+                    <Pencil1Icon className="h-4 w-4" />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -653,6 +681,8 @@ export default function Admin() {
             <button type="button" disabled={busy} onClick={()=>setAllForMaterial([])} className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:opacity-60">Markera alla som slut</button>
           </div>
           </>}
+          {editing && <ColorEditor color={editing === "new" ? undefined : editing} material={matTab} busy={busy}
+            error={actionError} onClose={() => editColor(null)} onSave={saveColor} />}
         </div>
       </section>
     </Layout>

@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
-import { ALL_COLORS } from "../../../lib/colors";
+import { readPalette } from "../../../lib/colorCatalog";
 import { requireAdmin } from "../../../lib/adminAuth";
 import { SUPPORTED_MATERIALS } from "../../../lib/validation";
 
@@ -15,25 +15,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json(rows);
     }
 
+    const palette = readPalette();
     if (req.method === "POST") {
       const { material, color, available } = req.body || {};
       if (typeof material !== "string" || typeof color !== "string" || typeof available !== "boolean") {
         return res.status(400).json({ error: "material, color och available krävs" });
       }
-      if (!(SUPPORTED_MATERIALS as readonly string[]).includes(material.toUpperCase()) || !ALL_COLORS.some((option) => option.value === color)) {
+      if (!(SUPPORTED_MATERIALS as readonly string[]).includes(material.toUpperCase()) || !palette.some((option) => option.value === color)) {
         return res.status(400).json({ error: "Välj ett giltigt material och en giltig färg." });
       }
       const mat = material.toUpperCase();
       const up = await prisma.$transaction(async (tx) => {
         const existing = await tx.inventory.findFirst({ where: { material: mat }, select: { id: true } });
-        // With no saved rows, the storefront exposes all colors. Preserve those defaults on the first toggle.
+        // Preserve the initial selection when this material gets its first stock record.
         if (!existing) {
-          for (const option of ALL_COLORS) {
+          for (const option of palette) {
             if (option.value === color) continue;
             await tx.inventory.upsert({
               where: { material_color: { material: mat, color: option.value } },
               update: {},
-              create: { material: mat, color: option.value, available: true },
+              create: { material: mat, color: option.value, available: option.initialMaterials?.includes(mat) ?? true },
             });
           }
         }
@@ -53,12 +54,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: "material och colorsAvailable[] krävs" });
       }
       const mat = material.toUpperCase();
-      if (!(SUPPORTED_MATERIALS as readonly string[]).includes(mat) || colorsAvailable.some((color) => !ALL_COLORS.some((option) => option.value === color))) {
+      if (!(SUPPORTED_MATERIALS as readonly string[]).includes(mat) || colorsAvailable.some((color) => !palette.some((option) => option.value === color))) {
         return res.status(400).json({ error: "Välj ett giltigt material och giltiga färger." });
       }
       // A bulk update must either save every color or leave the inventory unchanged.
       await prisma.$transaction(
-        ALL_COLORS.map(c =>
+        palette.map(c =>
           prisma.inventory.upsert({
             where: { material_color: { material: mat, color: c.value } },
             update: { available: colorsAvailable.includes(c.value) },

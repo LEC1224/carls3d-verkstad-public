@@ -45,6 +45,7 @@ test.each([
   expect(payload.sellerEstimate.electricitySek).toBeGreaterThan(0);
   expect(JSON.stringify(res.json.mock.calls)).not.toMatch(/sellerEstimate|estimatedProfit|filamentSek|electricitySek/);
   if (type === "standard") {
+    expect(payload.items[0]).toMatchObject({ colorLabel: "Vit", colorHex: "#ffffff", colorFinish: "plain" });
     expect(payload.items[0]).toMatchObject({ filename: "saved-0-part.stl", copies: 3, purpose: "functional", material: "PLA", color: "white", gramsEach: 6, supportGramsEach: 4 });
     expect(payload.sellerEstimate.printHours).toBe(1.5);
     expect(res.json.mock.calls[0][0].breakdown).toMatchObject({ materialCost: 15, grams: 18, items: [{ supportGramsEach: 4, billableGramsEach: 10 }] });

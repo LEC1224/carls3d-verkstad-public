@@ -62,7 +62,7 @@ function itemLines(order: OrderEmailOrder): string[] {
     return ["Lithophane-kub × 1 — PLA, vit", ...((order.items || []).map((item) => `Bild: ${displayFilename(order, item.filename)}`))];
   }
   return (order.items || []).map((item) => {
-    const color = ALL_COLORS.find((entry) => entry.value === item.color)?.label || item.color;
+    const color = item.colorLabel || ALL_COLORS.find((entry) => entry.value === item.color)?.label || item.color;
     return `${displayFilename(order, item.filename)} × ${item.copies} — ${item.material}, ${color}`;
   });
 }

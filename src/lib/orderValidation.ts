@@ -97,6 +97,7 @@ export function parseItemsMeta(value: unknown, fileCount: number) {
     if (!color || color.length > 80) throw new RequestError("Välj en giltig färg.");
     const copies = positiveQuantity(item.copies ?? 1, MAX_MODEL_COPIES, "antal kopior");
     const purpose = item.purpose === "functional" ? "functional" as const : "general" as const;
-    return { material, color, copies, purpose };
+    const colorRevision = item.colorRevision === undefined ? undefined : singleField(item.colorRevision, "färgversion");
+    return { material, color, copies, purpose, colorRevision };
   });
 }

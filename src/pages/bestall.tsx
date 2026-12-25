@@ -33,6 +33,7 @@ function itemForm(items: CartItem[], couponCode: string, deliveryMethod: Deliver
   for (const item of items) form.append("files", item.file);
   form.append("itemsMeta", JSON.stringify(items.map((item) => ({
     name: item.file.name, material: item.material, color: item.color, copies: Number(item.copies),
+    colorRevision: item.availColors.find(c => c.value === item.color)?.revision ?? "",
     purpose: item.purpose,
   }))));
   form.append("couponCode", couponCode.trim());

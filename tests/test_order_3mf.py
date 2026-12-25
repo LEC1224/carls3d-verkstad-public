@@ -90,8 +90,8 @@ class BambuIntegrationTests(unittest.TestCase):
             cube_stl(uploads / "large.stl", 80)
             cube_stl(uploads / "flexible.stl", 15)
             manifest = {"id": 42, "orderNumber": "TEST-42", "name": "Åsa Test", "type": "standard", "items": [
-                {"filename": "functional.stl", "material": "PLA", "color": "red", "copies": 3, "purpose": "functional"},
-                {"filename": "large.stl", "material": "PETG", "color": "blue", "copies": 9},
+                {"filename": "functional.stl", "material": "PLA", "color": "red", "colorHex": "#bc3421", "copies": 3, "purpose": "functional"},
+                {"filename": "large.stl", "material": "PETG", "color": "custom-1", "colorLabel": "Glitz Sapphire", "colorHex": "#123abc", "copies": 9},
                 {"filename": "flexible.stl", "material": "TPU", "color": "white", "copies": 2, "supports": False},
             ]}
             result = builder.build_package(manifest, uploads, root / "orders", repo=REPO)
@@ -105,7 +105,7 @@ class BambuIntegrationTests(unittest.TestCase):
                 self.assertEqual(settings["printer_model"], "Bambu Lab P1S")
                 self.assertEqual(settings["nozzle_diameter"], ["0.4"])
                 self.assertEqual(settings["filament_type"], ["PLA", "PETG", "TPU"])
-                self.assertEqual(settings["filament_colour"], ["#EF4444", "#3B82F6", "#FFFFFF"])
+                self.assertEqual(settings["filament_colour"], ["#BC3421", "#123ABC", "#FFFFFF"])
                 self.assertEqual(settings["sparse_infill_pattern"], "gyroid")
                 self.assertEqual(len(model.findall("{%s}build/{%s}item" % (builder.CORE, builder.CORE))), 14)
                 objects = [{m.attrib.get("key"): m.attrib.get("value") for m in obj.findall("metadata")} for obj in config.findall("object")]

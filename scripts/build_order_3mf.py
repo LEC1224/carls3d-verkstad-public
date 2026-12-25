@@ -499,16 +499,21 @@ def build_package(manifest, uploads, output_root=DEFAULT_OUTPUT, executable=DEFA
         material, color = str(raw.get("material", "")).upper(), str(raw.get("color", "")).lower()
         if material not in ("PLA", "PETG", "ABS", "ASA", "TPU"):
             raise PackageError("Unsupported filament material: " + material)
-        if color not in palette:
+        # A saved order keeps the selected shade even after edits to the live palette.
+        hex_color = raw.get("colorHex", palette.get(color))
+        if not color or not isinstance(hex_color, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", hex_color):
             raise PackageError("Unknown filament colour: " + color)
         source = trusted_source(uploads, raw.get("filename", ""))
-        filament = (material, color, palette[color])
+        filament = (material, color, hex_color.upper())
         if filament not in filaments:
             filaments.append(filament)
         item = {"filename": source.name, "source": str(source), "sha256": sha256(source),
                 "material": material, "color": color, "copies": copies,
                 "filament": filaments.index(filament) + 1, "purpose": raw.get("purpose", "general"),
                 "supports": raw.get("supports", True)}
+        if "colorHex" in raw:
+            item.update(colorHex=hex_color.upper(), colorLabel=raw.get("colorLabel", color),
+                        colorFinish=raw.get("colorFinish", "plain"))
         if item["purpose"] not in ("general", "functional", "decorative"):
             raise PackageError("Unknown print purpose")
         if not isinstance(item["supports"], bool):

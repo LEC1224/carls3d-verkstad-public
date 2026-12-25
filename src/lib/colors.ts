@@ -1,4 +1,23 @@
-export type ColorOption = { value: string; label: string; hex: string };
+export const finishes = {
+  plain: "Ingen",
+  silk: "Silke / metall",
+  glitter: "Glitter",
+  matte: "Matt",
+};
+export type Finish = keyof typeof finishes;
+export type ColorOption = { value: string; label: string; hex: string; finish?: Finish; revision?: string };
+export type PaletteColor = ColorOption & { initialMaterials?: string[] };
+
+// An explicit stock decision always wins. Only the original palette defaults
+// to in stock for a material that has never been configured.
+export function availableColors(
+  palette: PaletteColor[],
+  rows: { material: string; color: string; available: boolean }[],
+  material: string,
+) {
+  const stock = new Map(rows.filter(row => row.material === material).map(row => [row.color, row.available]));
+  return palette.filter(color => stock.get(color.value) ?? color.initialMaterials?.includes(material) ?? stock.size === 0);
+}
 
 export const ALL_COLORS: ColorOption[] = [
   { value: "white", label: "Vit", hex: "#ffffff" },

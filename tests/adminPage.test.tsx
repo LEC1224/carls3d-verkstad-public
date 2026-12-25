@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Admin from "../src/pages/admin";
+import { ALL_COLORS } from "../src/lib/colors";
 
 const mockReplace = jest.fn();
 jest.mock("next/router", () => ({ useRouter: () => ({ replace: mockReplace }) }));
@@ -22,7 +23,7 @@ let orders: ReturnType<typeof makeOrder>[];
 let fetchMock: jest.Mock;
 
 function getResponse(input: string) {
-  return Promise.resolve(response(input === "/api/orders" ? orders : []));
+  return Promise.resolve(response(input === "/api/orders" ? orders : input === "/api/admin/colors" ? ALL_COLORS : []));
 }
 
 beforeEach(() => {

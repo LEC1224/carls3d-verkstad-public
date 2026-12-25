@@ -36,6 +36,12 @@ test("customer and owner get separate recipients and correct reply-to addresses"
   expect(customer.text).not.toContain("PostNord");
 });
 
+test("the saved color name takes precedence over current defaults", () => {
+  const custom = { ...order, items: [{ ...order.items[0], colorLabel: "Glitz <Sapphire>" }] };
+  expect(buildOrderEmail(custom, "customer").html).toContain("Glitz &lt;Sapphire&gt;");
+  expect(buildOrderEmail(custom, "owner").text).toContain("PLA, Glitz <Sapphire>");
+});
+
 test("the confirmation does not CC its own primary recipient", () => {
   const customer = buildOrderEmail({ ...order, email: "Carl.1224@outlook.com" }, "customer");
   expect(customer.cc).toBeUndefined();

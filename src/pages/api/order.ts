@@ -37,7 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const upFiles = uploadedFiles(files, "files");
     if (!upFiles.length) throw new RequestError("Ladda upp minst en STL/OBJ-fil.");
     const meta = parseItemsMeta(fields.itemsMeta, upFiles.length);
-    await validateAvailableColors(prisma, meta);
+    const colors = await validateAvailableColors(prisma, meta);
     const coupon = await requireValidCoupon(prisma, singleField(fields.couponCode, "rabattkod"));
     const pricingEntries = estimateCartEntries(upFiles, meta);
     const delivery = quoteDelivery(pricingEntries, deliveryMethod, country, postalCode);
@@ -54,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }, upFiles);
     const { order } = saved;
     const { orderNumber } = order;
-    const finalFiles = saved.finalFiles.map((file, index) => ({ ...file, meta: pricingEntries[index] }));
+    const finalFiles = saved.finalFiles.map((file, index) => ({ ...file, meta: pricingEntries[index], color: colors[index] }));
     const uploadsDir = path.resolve(process.cwd(), "uploads");
 
     // 4) Notify Discord with final filenames
@@ -80,6 +80,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         token: f.token,
         material: f.meta.material,
         color: f.meta.color,
+        colorLabel: f.color.label,
+        colorHex: f.color.hex,
+        colorFinish: f.color.finish ?? "plain",
         copies: f.meta.copies,
         purpose: f.meta.purpose,
         gramsEach: Math.round(f.meta.gramsEach),
@@ -104,7 +107,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       lines.push("Objekt:");
       for (const f of finalFiles) {
         lines.push(
-          `- ${f.token}  ${f.filename}  —  ${f.meta.material}/${f.meta.color} × ${f.meta.copies}  (~${Math.round(
+          `- ${f.token}  ${f.filename}  —  ${f.meta.material}/${f.color.label} (${f.color.hex}) × ${f.meta.copies}  (~${Math.round(
             f.meta.gramsEach
           )} g modell/st). ${formatSupportEstimate(f.meta.supportGramsEach)}`
         );

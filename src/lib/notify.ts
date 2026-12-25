@@ -5,6 +5,9 @@ export interface NotifyItem {
   token: string;
   material: string;
   color: string;
+  colorLabel?: string;
+  colorHex?: string;
+  colorFinish?: string;
   copies: number;
   gramsEach: number;
   supportGramsEach?: number | null;
@@ -58,7 +61,7 @@ export async function notifyOrder(order: OrderLike) {
   const itemsList = (order.items ?? [])
     .map(
       (it) =>
-        `• \`${it.token}\` — ${it.filename} • ${it.material}/${it.color} ×${it.copies} (${it.gramsEach} g/st)`
+        `• \`${it.token}\` — ${it.filename} • ${it.material}/${it.colorLabel || it.color} ×${it.copies} (${it.gramsEach} g/st)`
     )
     .join("\n");
   const itemsValue = itemsList ? chunk(itemsList, 950) : "—";
